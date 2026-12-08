@@ -26,4 +26,4 @@ Until every number in a rule is known, the rule uses the existing wallet-listing
 
 ## Migration
 
-`backend/supabase/migrations/20261208010000_ordinal_inscription_numbers.sql` adds the table. The service role is the only role with access. No existing rules change. If the code is deployed before the migration, learned IDs are kept in memory only and are learned again after a restart.
+`backend/supabase/migrations/20261208010000_ordinal_inscription_numbers.sql` adds the table. The service role is the only role with access. No existing rules change. Applied to production on December 8, 2026 after a backup and local rehearsal. If the code is deployed before the migration, learned IDs are kept in memory only and are learned again after a restart.

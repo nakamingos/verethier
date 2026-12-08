@@ -125,7 +125,7 @@ Both apps run on Railway (Railpack, Node 22) and deploy from `main`.
 
 - **Backend:** run exactly one instance; see [Deployment: run one instance](backend/README.md#deployment-run-one-instance).
 - **Frontend:** `yarn build`, then Caddy serves `dist/frontend/browser` using [frontend/Caddyfile](frontend/Caddyfile), which also forwards `/api/*` to the backend so portal cookies stay on the frontend origin.
-- **Database:** production has every migration in [backend/supabase/migrations](backend/supabase/migrations) applied, through `20261122010000_ordinal_id_collection_scopes.sql`. Apply new migrations to production before deploying code that depends on them; see [database migrations and backups](docs/DATABASE_MIGRATION.md).
+- **Database:** production has every migration in [backend/supabase/migrations](backend/supabase/migrations) applied, through `20261208010000_ordinal_inscription_numbers.sql`. Apply new migrations to production before deploying code that depends on them; see [database migrations and backups](docs/DATABASE_MIGRATION.md).
 
 ## Documentation
 
