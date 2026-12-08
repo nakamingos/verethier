@@ -17,6 +17,7 @@ import { OrdinalRequestWork, ordinalRequestWork, OrdinalsRequestScheduler } from
 import { OrdinalCollectionCacheService } from './ordinal-collection-cache.service';
 import { OrdinalWalletInventoryService } from './ordinal-wallet-inventory.service';
 import { recordProviderCall, xverseCallKind } from './utils/provider-usage.util';
+import { MAX_INDEXED_SELECTION, OrdinalNumberIndexService } from './ordinal-number-index.service';
 
 const API_URL = 'https://api.secretkeylabs.io';
 const PAGE_LIMIT = 25;
@@ -33,7 +34,8 @@ export class OrdinalsOwnershipService {
   constructor(private readonly ordnet?: OrdnetOwnershipService, private readonly db?: DbService,
     private readonly requests: OrdinalsRequestScheduler = new OrdinalsRequestScheduler(),
     private readonly catalog?: OrdinalCollectionCacheService,
-    private readonly inventories?: OrdinalWalletInventoryService) {}
+    private readonly inventories?: OrdinalWalletInventoryService,
+    private readonly numberIndex?: OrdinalNumberIndexService) {}
 
   // These are always provided by the application; tests may omit the ones they do not use.
   private requireOrdnet(): OrdnetOwnershipService {
@@ -128,6 +130,8 @@ export class OrdinalsOwnershipService {
     // Validate exact IDs before creating a Discord role. Number selections are
     // predicates, so they need no lookup or expansion during setup.
     if (criteria.kind === 'ids') await this.savedIdOwners(criteria.ids, { checks: new Map() });
+    // Learn number IDs now so the first checks can use the batch owner lookup.
+    else void this.numberIndex?.resolve(criteria, { priority: 'background' }).catch(() => undefined);
     return fields;
   }
 
@@ -171,7 +175,7 @@ export class OrdinalsOwnershipService {
       return run.checks.get(key);
     }
     if (!run.checks.has(key)) run.checks.set(key, criteria
-      ? this.inventories ? this.readCachedRule(rule, addresses, run, key) : this.readSelection(criteria, addresses, run, key)
+      ? this.inventories ? this.readIndexedRule(rule, addresses, run, key) : this.readSelection(criteria, addresses, run, key)
       // Without inscription criteria the collection ID was resolved above.
       : this.readRule(rule, collectionId!, addresses, run, key, provider, trait.enabled));
     return run.checks.get(key);
@@ -199,6 +203,14 @@ export class OrdinalsOwnershipService {
       }
     }
     if (!this.inventories) throw new Error(UNAVAILABLE);
+    if (criteria) {
+      const ids = await this.indexedIds(criteria);
+      if (ids) {
+        const owners = await this.savedIdOwners(ids, context);
+        const wallets = new Set(addresses);
+        return new Map(ids.filter(id => wallets.has(owners.get(id)!)).map(id => [id, 1n]));
+      }
+    }
     let catalog: Awaited<ReturnType<OrdinalCollectionCacheService['snapshot']>> | null = null;
     const trait = ordinalTrait(rule);
     if (!criteria) {
@@ -219,6 +231,7 @@ export class OrdinalsOwnershipService {
       const inventory = await this.requireInventories().inventory(wallet, context, criteria?.kind === 'numbers',
         (address, work) => this.readInventory(address, work));
       if (criteria?.kind === 'numbers' && inventory.numbers?.size !== inventory.ids.size) throw new Error(UNAVAILABLE);
+      this.numberIndex?.learn(criteria, inventory.numbers);
       for (const id of inventory.ids) {
         const item = catalog?.items.get(id);
         const matches = criteria?.kind === 'ids' ? criteria.ids.includes(id)
@@ -258,6 +271,29 @@ export class OrdinalsOwnershipService {
     return matching;
   }
 
+  /**
+   * IDs to check by batch owner lookup: a small ID list, or a small number
+   * selection whose IDs are all known. Null keeps the wallet-listing path.
+   */
+  private async indexedIds(criteria: InscriptionCriteria): Promise<string[] | null> {
+    if (criteria.collection_slug || !EnvironmentConfig.XVERSE_API_KEY) return null;
+    // Explicit IDs keep Subfrost's ID-only listings when configured; otherwise
+    // a shared batch is cheaper than listing each wallet on Ordiscan or Xverse.
+    if (criteria.kind === 'ids') return criteria.ids.length <= MAX_INDEXED_SELECTION
+      && !this.inventories?.hasIdListingProvider() ? criteria.ids : null;
+    return this.numberIndex ? this.numberIndex.ids(criteria) : null;
+  }
+
+  /** One shared Xverse batch for the selection's owners instead of listing every wallet. */
+  private async readIndexedRule(rule: VerifierRole, addresses: string[], context: NftCheckContext, key: string): Promise<bigint> {
+    const ids = await this.indexedIds(inscriptionCriteria(rule)!);
+    if (!ids) return this.readCachedRule(rule, addresses, context, key);
+    this.detail(context, key, { provider: 'xverse', source: 'id-batch' });
+    const owners = await this.savedIdOwners(ids, context);
+    const wallets = new Set(addresses);
+    return BigInt(ids.filter(id => wallets.has(owners.get(id)!)).length);
+  }
+
   private async readCachedRule(rule: VerifierRole, addresses: string[], context: NftCheckContext, key: string): Promise<bigint> {
     const criteria = inscriptionCriteria(rule);
     const catalog = criteria ? null : await this.requireCatalog().snapshot(rule.slug ?? '', context);
@@ -269,6 +305,7 @@ export class OrdinalsOwnershipService {
       const inventory = await this.requireInventories().inventory(wallet, context, criteria?.kind === 'numbers',
         (address, work) => this.readInventory(address, work));
       providers.add(inventory.provider);
+      if (criteria) this.numberIndex?.learn(criteria, inventory.numbers);
       for (const id of inventory.ids) owned.add(id);
       if (inventory.numbers) for (const [id, number] of inventory.numbers) {
         if (numbers.has(id) && numbers.get(id) !== number) throw new Error(UNAVAILABLE);

@@ -44,6 +44,26 @@ describe('ordered Ordinals wallet ownership providers', () => {
 
   afterEach(() => jest.restoreAllMocks());
 
+  it('resolves an inscription number through Ordiscan and rejects mismatched answers', async () => {
+    fetchMock.mockResolvedValueOnce(response({ data: { inscription_id: id(1000), inscription_number: 1000 } }));
+    expect(await service.inscriptionIdByNumber(1000, { priority: 'background' })).toBe(id(1000));
+    expect(String(fetchMock.mock.calls[0][0])).toBe('https://api.ordiscan.com/v1/inscription/1000');
+    expect(db.reserveOrdinalProviderRequest).toHaveBeenCalledTimes(1);
+    fetchMock.mockResolvedValueOnce(response({ data: { inscription_id: id(1001), inscription_number: 1001 } }));
+    await expect(service.inscriptionIdByNumber(1000, { priority: 'background' })).rejects.toThrow('unavailable');
+    fetchMock.mockResolvedValueOnce(response({ data: { inscription_id: 'not-an-id', inscription_number: 1000 } }));
+    await expect(service.inscriptionIdByNumber(1000, { priority: 'background' })).rejects.toThrow('unavailable');
+    jest.replaceProperty(EnvironmentConfig, 'ORDISCAN_API_KEY', undefined);
+    await expect(service.inscriptionIdByNumber(1000, { priority: 'background' })).rejects.toThrow('unavailable');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('reports Subfrost as an ID listing source only when configured', () => {
+    expect(service.hasIdListingProvider()).toBe(true);
+    jest.replaceProperty(EnvironmentConfig, 'ORDINALS_OWNERSHIP_PROVIDERS', 'ordiscan,xverse');
+    expect(service.hasIdListingProvider()).toBe(false);
+  });
+
   it('bounds background wallet inventories to three while allowing a larger member cohort',async()=>{
     jest.replaceProperty(EnvironmentConfig,'ORDINALS_OWNERSHIP_PROVIDERS','xverse');
     let active=0,max=0;const releases:Array<()=>void>=[];

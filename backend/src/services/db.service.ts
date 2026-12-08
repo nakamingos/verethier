@@ -77,6 +77,26 @@ export class DbService {
     return data === true;
   }
 
+  /** Known inscription IDs for these numbers; numbers never change their ID. */
+  async getOrdinalInscriptionIds(numbers: number[]): Promise<Map<number, string>> {
+    const known = new Map<number, string>();
+    for (let start = 0; start < numbers.length; start += 200) {
+      const { data, error } = await this.supabase.from('ordinal_inscription_numbers')
+        .select('inscription_number,inscription_id').in('inscription_number', numbers.slice(start, start + 200));
+      if (error || !Array.isArray(data)) throw new Error('Ordinals inscription numbers could not be read.');
+      for (const row of data) known.set(Number(row.inscription_number), row.inscription_id);
+    }
+    return known;
+  }
+
+  async saveOrdinalInscriptionIds(pairs: Map<number, string>): Promise<void> {
+    if (!pairs.size) return;
+    const rows = [...pairs].map(([inscription_number, inscription_id]) => ({ inscription_number, inscription_id }));
+    const { error } = await this.supabase.from('ordinal_inscription_numbers')
+      .upsert(rows, { onConflict: 'inscription_number', ignoreDuplicates: true });
+    if (error) throw new Error('Ordinals inscription numbers could not be saved.');
+  }
+
   async getOrdinalCatalogRules(): Promise<Array<{ slug: string | null; inscription_criteria: unknown }>> {
     const rules: Array<{ slug: string | null; inscription_criteria: unknown }> = [];
     for (let offset = 0; ; offset += 1000) {
