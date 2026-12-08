@@ -45,7 +45,7 @@
     "keyv": "^5",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.2.0",
-    "viem": "^2.10.1",
+    "viem": "^2.58.10",
     "wif": "5.0.0"
   },
   "devDependencies": {
