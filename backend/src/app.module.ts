@@ -63,6 +63,7 @@ import { OrdinalsRequestScheduler } from './services/ordinals-request-scheduler.
 import { OrdinalCollectionCacheService } from './services/ordinal-collection-cache.service';
 import { OrdinalWalletInventoryService } from './services/ordinal-wallet-inventory.service';
 import { ProviderUsageLogService } from './services/provider-usage-log.service';
+import { OrdinalNumberIndexService } from './services/ordinal-number-index.service';
 import { RefreshCollectionHandler } from './services/discord-commands/handlers/refresh-collection.handler';
 import { BitcoinSignatureService } from './services/bitcoin-signature.service';
 import { EvmSignatureService } from './services/evm-signature.service';
@@ -206,6 +207,7 @@ import { EnvironmentConfig } from '@/config/environment.config';
     OrdinalCollectionCacheService,
     OrdinalWalletInventoryService,
     ProviderUsageLogService,
+    OrdinalNumberIndexService,
     RefreshCollectionHandler,
     OrdnetApiService,
     OrdnetOwnershipService,

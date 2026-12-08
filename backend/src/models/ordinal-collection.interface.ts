@@ -19,7 +19,7 @@ export interface OrdinalTraitSnapshot {
 export interface OrdinalCheckDetails {
   /** 'sandshrew' appears only in older saved check records. */
   provider: 'ordnet' | 'xverse' | 'ordiscan' | 'subfrost' | 'sandshrew' | 'mixed';
-  source: 'live' | 'trait-snapshot' | 'collection-upper-bound' | 'collection-cache';
+  source: 'live' | 'trait-snapshot' | 'collection-upper-bound' | 'collection-cache' | 'id-batch';
   snapshot_fetched_at?: string;
 }
 

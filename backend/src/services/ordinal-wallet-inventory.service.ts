@@ -56,6 +56,11 @@ export class OrdinalWalletInventoryService {
     return providers as Provider[];
   }
 
+  /** Whether ID-only wallet listings can come from Subfrost, which bills no per-request credits. */
+  hasIdListingProvider(): boolean {
+    return this.providers().includes('subfrost');
+  }
+
   private lookup(wallet: string, numbers: boolean, work: OrdinalRequestWork, xverse: NumberInventory): Promise<OrdinalWalletInventory> {
     // Interactive verification must not wait for a background inventory: its
     // provider priority pauses background requests until verification finishes.
@@ -95,6 +100,18 @@ export class OrdinalWalletInventoryService {
     const ids = new Set(values as string[]);
     if (ids.size !== values.length) throw new Error(UNAVAILABLE);
     return ids;
+  }
+
+  /** Resolves one inscription number to its permanent ID through Ordiscan. */
+  async inscriptionIdByNumber(number: number, work: OrdinalRequestWork): Promise<string> {
+    if (!EnvironmentConfig.ORDISCAN_API_KEY || !Number.isSafeInteger(number)) throw new Error(UNAVAILABLE);
+    const data = await this.http('ordiscan', `https://api.ordiscan.com/v1/inscription/${number}`, {
+      headers: { Authorization: `Bearer ${EnvironmentConfig.ORDISCAN_API_KEY}`, Accept: 'application/json' },
+    }, work);
+    const item = data?.data;
+    if (!item || item.inscription_number !== number || typeof item.inscription_id !== 'string'
+      || !ORDINAL_INSCRIPTION_ID.test(item.inscription_id)) throw new Error(UNAVAILABLE);
+    return item.inscription_id;
   }
 
   private async ordiscan(wallet: string, numbers: boolean, work: OrdinalRequestWork): Promise<OrdinalWalletInventory> {

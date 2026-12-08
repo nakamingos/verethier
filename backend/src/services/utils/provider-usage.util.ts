@@ -32,6 +32,7 @@ export function xverseCallKind(path: string): string {
 /** Names an Ordiscan URL by what it reads, without the wallet address. */
 export function ordiscanCallKind(url: string): string {
   if (url.includes('/inscription-ids')) return 'wallet-ids';
+  if (url.includes('/v1/inscription/')) return 'number-lookup';
   if (url.includes('/inscriptions')) return 'wallet-inventory';
   return 'other';
 }
