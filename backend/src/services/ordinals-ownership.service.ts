@@ -22,12 +22,15 @@ import { MAX_INDEXED_SELECTION, OrdinalNumberIndexService } from './ordinal-numb
 const API_URL = 'https://api.secretkeylabs.io';
 const PAGE_LIMIT = 25;
 const MAX_PAGES = 40;
+/** After a failed owner batch, list wallets for this long before trying the batch again. */
+const BATCH_PAUSE = 15 * 60 * 1000;
 const UNAVAILABLE = 'Ordinals verification is temporarily unavailable. Please try again.';
 class XverseSummaryError extends Error {}
 class XverseConflictError extends Error {}
 
 @Injectable()
 export class OrdinalsOwnershipService {
+  private batchPausedUntil = 0;
   private readonly collections = new Map<string, { expires: number; data: { id: string; name: string } }>();
   private readonly collectionLookups = new Map<string, { data: Promise<{ id: string; name: string }>; work: OrdinalRequestWork }>();
 
@@ -205,8 +208,8 @@ export class OrdinalsOwnershipService {
     if (!this.inventories) throw new Error(UNAVAILABLE);
     if (criteria) {
       const ids = await this.indexedIds(criteria);
-      if (ids) {
-        const owners = await this.savedIdOwners(ids, context);
+      const owners = ids && await this.indexedOwners(ids, context);
+      if (ids && owners) {
         const wallets = new Set(addresses);
         return new Map(ids.filter(id => wallets.has(owners.get(id)!)).map(id => [id, 1n]));
       }
@@ -276,7 +279,7 @@ export class OrdinalsOwnershipService {
    * selection whose IDs are all known. Null keeps the wallet-listing path.
    */
   private async indexedIds(criteria: InscriptionCriteria): Promise<string[] | null> {
-    if (criteria.collection_slug || !EnvironmentConfig.XVERSE_API_KEY) return null;
+    if (criteria.collection_slug || !EnvironmentConfig.XVERSE_API_KEY || this.batchPausedUntil > Date.now()) return null;
     // Explicit IDs keep Subfrost's ID-only listings when configured; otherwise
     // a shared batch is cheaper than listing each wallet on Ordiscan or Xverse.
     if (criteria.kind === 'ids') return criteria.ids.length <= MAX_INDEXED_SELECTION
@@ -287,11 +290,22 @@ export class OrdinalsOwnershipService {
   /** One shared Xverse batch for the selection's owners instead of listing every wallet. */
   private async readIndexedRule(rule: VerifierRole, addresses: string[], context: NftCheckContext, key: string): Promise<bigint> {
     const ids = await this.indexedIds(inscriptionCriteria(rule)!);
-    if (!ids) return this.readCachedRule(rule, addresses, context, key);
+    const owners = ids && await this.indexedOwners(ids, context);
+    if (!ids || !owners) return this.readCachedRule(rule, addresses, context, key);
     this.detail(context, key, { provider: 'xverse', source: 'id-batch' });
-    const owners = await this.savedIdOwners(ids, context);
     const wallets = new Set(addresses);
     return BigInt(ids.filter(id => wallets.has(owners.get(id)!)).length);
+  }
+
+  /** Batch owners, or null when the batch failed and the caller should list wallets instead. */
+  private async indexedOwners(ids: string[], context: NftCheckContext): Promise<Map<string, string> | null> {
+    try {
+      return await this.savedIdOwners(ids, context);
+    } catch {
+      // Xverse may be out of credits or down; Ordiscan listings still work.
+      this.batchPausedUntil = Date.now() + BATCH_PAUSE;
+      return null;
+    }
   }
 
   private async readCachedRule(rule: VerifierRole, addresses: string[], context: NftCheckContext, key: string): Promise<bigint> {

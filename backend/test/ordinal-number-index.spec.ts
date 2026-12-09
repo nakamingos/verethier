@@ -147,6 +147,21 @@ describe('Ordinals checks with indexed numbers', () => {
     expect(inventories.inventory).not.toHaveBeenCalled();
   });
 
+  it('lists wallets when the batch fails and pauses the batch for a while', async () => {
+    const { service, inventories, request } = setup([[1, id(1)], [2, id(2)], [3, id(3)]]);
+    request.mockRejectedValue(new Error('Xverse is out of credits'));
+    const indexed = rule(numbers([[1, 3]]));
+    expect(await service.count(indexed, [wallet], { checks: new Map() } as any)).toBe(2n);
+    expect([...await service.matchingAssets(indexed, [wallet], { checks: new Map() } as any)]).toEqual([[id(1), 1n], [id(2), 1n]]);
+    expect(await service.count(rule({ kind: 'ids', ids: [id(1), id(3)] }), [wallet], { checks: new Map() } as any)).toBe(1n);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(inventories.inventory).toHaveBeenCalledTimes(3);
+    jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 15 * 60 * 1000 + 1);
+    request.mockClear();
+    await service.count(indexed, [wallet], { checks: new Map() } as any);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it('lists wallets while numbers are unknown and learns the pairs it sees', async () => {
     const { db, service, inventories, request } = setup([[1, id(1)]]);
     expect(await service.count(rule(numbers([[1, 2]])), [wallet], { checks: new Map() } as any)).toBe(2n);
