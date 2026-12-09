@@ -129,13 +129,32 @@ export class OrdinalsOwnershipService {
       return fields;
     }
     this.provider(fields);
-    if (!EnvironmentConfig.XVERSE_API_KEY) throw new Error('Specific inscription rules require XVERSE_API_KEY on the backend for lookup validation and fallback.');
+    if (!EnvironmentConfig.ORDISCAN_API_KEY && !EnvironmentConfig.XVERSE_API_KEY) {
+      throw new Error('Specific inscription rules require ORDISCAN_API_KEY or XVERSE_API_KEY on the backend.');
+    }
     // Validate exact IDs before creating a Discord role. Number selections are
     // predicates, so they need no lookup or expansion during setup.
-    if (criteria.kind === 'ids') await this.savedIdOwners(criteria.ids, { checks: new Map() });
+    if (criteria.kind === 'ids') await this.validateIds(criteria.ids);
     // Learn number IDs now so the first checks can use the batch owner lookup.
     else void this.numberIndex?.resolve(criteria, { priority: 'background' }).catch(() => undefined);
     return fields;
+  }
+
+  /** Confirms every ID exists: Ordiscan first for small lists, the Xverse batch otherwise. */
+  private async validateIds(ids: string[]): Promise<void> {
+    // One Ordiscan call per ID; larger lists would drain its monthly allowance.
+    if (ids.length <= MAX_INDEXED_SELECTION && this.inventories?.ordiscanReady()) {
+      try {
+        for (const id of ids) {
+          if (!await this.inventories.inscriptionExists(id, { priority: 'interactive' })) throw new RuleInputError(`Inscription ${id} was not found.`);
+        }
+        return;
+      } catch (error) {
+        if (error instanceof RuleInputError) throw error;
+      }
+    }
+    if (!EnvironmentConfig.XVERSE_API_KEY) throw new Error(UNAVAILABLE);
+    await this.savedIdOwners(ids, { checks: new Map() });
   }
 
   async prepareTraitSnapshot(rule: NftRuleFields & { slug: string }): Promise<OrdinalTraitSnapshot> {
@@ -280,10 +299,10 @@ export class OrdinalsOwnershipService {
    */
   private async indexedIds(criteria: InscriptionCriteria): Promise<string[] | null> {
     if (criteria.collection_slug || !EnvironmentConfig.XVERSE_API_KEY || this.batchPausedUntil > Date.now()) return null;
-    // Explicit IDs keep Subfrost's ID-only listings when configured; otherwise
-    // a shared batch is cheaper than listing each wallet on Ordiscan or Xverse.
-    if (criteria.kind === 'ids') return criteria.ids.length <= MAX_INDEXED_SELECTION
-      && !this.inventories?.hasIdListingProvider() ? criteria.ids : null;
+    // Ordiscan (or Subfrost for IDs) listings come first. The shared Xverse batch
+    // stands in for per-wallet Xverse listings only while those cannot answer.
+    if (this.inventories?.hasPublicListing(criteria.kind === 'numbers')) return null;
+    if (criteria.kind === 'ids') return criteria.ids.length <= MAX_INDEXED_SELECTION ? criteria.ids : null;
     return this.numberIndex ? this.numberIndex.ids(criteria) : null;
   }
 

@@ -27,7 +27,7 @@ describe('ord.net collection-scoped inscription numbers',()=>{
     jest.replaceProperty(EnvironmentConfig,'XVERSE_API_KEY',undefined);
     get=jest.fn().mockImplementation(async(path:string)=>path.startsWith('/collection-stats/')
       ? {success:true,data:[{slug:'pizza-comrades'}]} : page([item(1),item(2,101,other),item(3,500)]));
-    inventories={inventory:jest.fn().mockRejectedValue(new Error('wallet providers offline'))};
+    inventories={ordiscanReady:()=>false,hasPublicListing:()=>false,inventory:jest.fn().mockRejectedValue(new Error('wallet providers offline'))};
     catalog={snapshot:jest.fn().mockRejectedValue(new Error('metadata owners are stale'))};
     service=new OrdinalsOwnershipService(new OrdnetOwnershipService({get} as any),undefined,undefined,catalog,inventories);
   });

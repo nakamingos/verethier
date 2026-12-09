@@ -107,6 +107,7 @@ describe('Ordinals inscription number index', () => {
 
   it('labels Ordiscan number lookups in the usage log', () => {
     expect(ordiscanCallKind('https://api.ordiscan.com/v1/inscription/1000')).toBe('number-lookup');
+    expect(ordiscanCallKind('https://api.ordiscan.com/v1/inscription/' + id(1))).toBe('id-lookup');
     expect(ordiscanCallKind('https://api.ordiscan.com/v1/address/bc1x/inscription-ids')).toBe('wallet-ids');
   });
 });
@@ -116,12 +117,15 @@ describe('Ordinals checks with indexed numbers', () => {
     asset_type: 'ordinal', slug: null, chain_id: null, min_items: 1, attribute_key: 'ALL', attribute_value: 'ALL',
     inscription_criteria: criteria } as any);
 
-  function setup(known: Array<[number, string]>, subfrost = false) {
+  function setup(known: Array<[number, string]>, listing = false) {
     jest.replaceProperty(EnvironmentConfig, 'XVERSE_API_KEY', 'test-key');
     const db = database(known);
     const index = new OrdinalNumberIndexService(db as any);
     const inventories = {
-      hasIdListingProvider: () => subfrost,
+      // Ordiscan (or Subfrost) listings answer first; false models Ordiscan being unavailable.
+      hasPublicListing: jest.fn(() => listing),
+      ordiscanReady: jest.fn(() => true),
+      inscriptionExists: jest.fn(async () => true),
       inventory: jest.fn(async () => ({ ids: new Set([id(1), id(2)]), numbers: new Map([[id(1), 1], [id(2), 2]]), provider: 'xverse' })),
     };
     const service = new OrdinalsOwnershipService(undefined, undefined, undefined, undefined, inventories as any, index);
@@ -162,6 +166,23 @@ describe('Ordinals checks with indexed numbers', () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
+  it('validates saved ID rules on Ordiscan first and falls back to the Xverse batch', async () => {
+    const { service, inventories, request } = setup([]);
+    await service.prepareInscriptionRule(`${id(1)},${id(3)}`, null, 1);
+    expect(inventories.inscriptionExists).toHaveBeenCalledTimes(2);
+    expect(request).not.toHaveBeenCalled();
+    inventories.inscriptionExists.mockResolvedValueOnce(false);
+    await expect(service.prepareInscriptionRule(id(4), null, 1)).rejects.toThrow(`Inscription ${id(4)} was not found.`);
+    inventories.inscriptionExists.mockRejectedValueOnce(new Error('Ordiscan is down'));
+    await service.prepareInscriptionRule(id(5), null, 1);
+    expect(request).toHaveBeenCalledTimes(1);
+    // Lists over 100 IDs use the batch so one save cannot drain the Ordiscan allowance.
+    inventories.inscriptionExists.mockClear();
+    await service.prepareInscriptionRule(Array.from({ length: 101 }, (_, n) => id(100 + n)).join(','), null, 1);
+    expect(inventories.inscriptionExists).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledTimes(6);
+  });
+
   it('lists wallets while numbers are unknown and learns the pairs it sees', async () => {
     const { db, service, inventories, request } = setup([[1, id(1)]]);
     expect(await service.count(rule(numbers([[1, 2]])), [wallet], { checks: new Map() } as any)).toBe(2n);
@@ -173,7 +194,7 @@ describe('Ordinals checks with indexed numbers', () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
-  it('checks small explicit ID rules by batch unless Subfrost ID listings are configured', async () => {
+  it('checks small explicit ID rules by batch only while Ordiscan listings are unavailable', async () => {
     const ids = rule({ kind: 'ids', ids: [id(1), id(3)] });
     const batch = setup([]);
     expect(await batch.service.count(ids, [wallet], { checks: new Map() } as any)).toBe(1n);
