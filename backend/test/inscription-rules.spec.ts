@@ -90,9 +90,12 @@ describe('Specific Ordinals ownership', () => {
     await expect(service.prepareInscriptionRule(null,'10100838',minimum)).rejects.toThrow('positive whole number');
     expect(request).not.toHaveBeenCalled();
   });
-  it('requires the provider capability and backend key for these rules', async () => {
+  it('requires an Ordiscan or Xverse backend key for these rules', async () => {
     jest.replaceProperty(EnvironmentConfig, 'XVERSE_API_KEY', undefined);
-    await expect(service.prepareInscriptionRule(null, '1', 1)).rejects.toThrow('XVERSE_API_KEY');
+    jest.replaceProperty(EnvironmentConfig, 'ORDISCAN_API_KEY', undefined);
+    await expect(service.prepareInscriptionRule(null, '1', 1)).rejects.toThrow('ORDISCAN_API_KEY or XVERSE_API_KEY');
+    jest.replaceProperty(EnvironmentConfig, 'ORDISCAN_API_KEY', 'ordiscan-mock');
+    expect(await service.prepareInscriptionRule(null, '1', 1)).toMatchObject({ inscription_criteria: { kind: 'numbers' } });
     expect(request).not.toHaveBeenCalled();
   });
   it('shares fresh owner batches across overlapping rules, members and stacked wallets', async () => {

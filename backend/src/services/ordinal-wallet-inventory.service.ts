@@ -56,9 +56,26 @@ export class OrdinalWalletInventoryService {
     return providers as Provider[];
   }
 
-  /** Whether ID-only wallet listings can come from Subfrost, which bills no per-request credits. */
-  hasIdListingProvider(): boolean {
-    return this.providers().includes('subfrost');
+  /** True when Ordiscan has a key and is not cooling down or out of its monthly allowance. */
+  ordiscanReady(): boolean {
+    return !!EnvironmentConfig.ORDISCAN_API_KEY && (this.cooldowns.get('ordiscan') || 0) <= Date.now();
+  }
+
+  /** True when a configured wallet listing other than Xverse can answer right now. */
+  hasPublicListing(numbers: boolean): boolean {
+    return this.providers().some(provider => provider !== 'xverse' && !(numbers && provider === 'subfrost')
+      && (provider !== 'ordiscan' || this.ordiscanReady()) && (this.cooldowns.get(provider) || 0) <= Date.now());
+  }
+
+  /** Whether Ordiscan knows this inscription ID. Throws when Ordiscan cannot answer. */
+  async inscriptionExists(id: string, work: OrdinalRequestWork): Promise<boolean> {
+    if (!EnvironmentConfig.ORDISCAN_API_KEY || !ORDINAL_INSCRIPTION_ID.test(id)) throw new Error(UNAVAILABLE);
+    const data = await this.http('ordiscan', `https://api.ordiscan.com/v1/inscription/${id}`, {
+      headers: { Authorization: `Bearer ${EnvironmentConfig.ORDISCAN_API_KEY}`, Accept: 'application/json' },
+    }, work, true);
+    if (data === null) return false;
+    if (data?.data?.inscription_id !== id) throw new Error(UNAVAILABLE);
+    return true;
   }
 
   private lookup(wallet: string, numbers: boolean, work: OrdinalRequestWork, xverse: NumberInventory): Promise<OrdinalWalletInventory> {
@@ -173,7 +190,8 @@ export class OrdinalWalletInventoryService {
     return data.result;
   }
 
-  private http(provider: PublicProvider, url: string, options: RequestInit, work: OrdinalRequestWork): Promise<any> {
+  /** With notFound, a 404 resolves to null instead of cooling the provider down. */
+  private http(provider: PublicProvider, url: string, options: RequestInit, work: OrdinalRequestWork, notFound = false): Promise<any> {
     return this.requests.enqueue(provider, work, async queueWait => {
       if (queueWait > 45000 || (this.cooldowns.get(provider) || 0) > Date.now()) throw new Error(UNAVAILABLE);
       if (provider === 'ordiscan' && !await this.db.reserveOrdinalProviderRequest()) {
@@ -186,6 +204,7 @@ export class OrdinalWalletInventoryService {
       try {
         if (provider === 'ordiscan') recordProviderCall('ordiscan', ordiscanCallKind(url), work.priority);
         const response = await fetch(url, { ...options, signal: controller.signal, redirect: 'error' });
+        if (notFound && response.status === 404) return null;
         if (!response.ok) {
           const header = response.headers.get('retry-after');
           const seconds = header == null ? NaN : Number(header);

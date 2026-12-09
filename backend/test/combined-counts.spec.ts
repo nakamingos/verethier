@@ -131,7 +131,7 @@ describe('identities for overlapping rules', () => {
     ]);
     const service = new OrdinalsOwnershipService(undefined, undefined, undefined,
       { snapshot: async () => ({ items }) } as any,
-      { inventory: async () => ({ ids: new Set(['a', 'b', 'outside']), numbers: new Map([['a', 1], ['b', 2], ['outside', 3]]) }) } as any);
+      { hasPublicListing: () => true, inventory: async () => ({ ids: new Set(['a', 'b', 'outside']), numbers: new Map([['a', 1], ['b', 2], ['outside', 3]]) }) } as any);
     const context = { checks: new Map() };
     const trait = rule(1, 'ordinal', 10, { slug: 'test', attribute_key: 'Crown', attribute_value: 'Gold' });
     expect([...await service.matchingAssets(trait, ['bc1pqq7gz5dnkmqa2w4c8tgt8j0wk2zl4umh49kmctykuf9njugp785srx2arl', 'bc1pqq7gz5dnkmqa2w4c8tgt8j0wk2zl4umh49kmctykuf9njugp785srx2arl'], context)]).toEqual([['a', 1n]]);

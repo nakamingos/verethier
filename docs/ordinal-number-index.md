@@ -2,12 +2,12 @@
 
 Ordinals rules that list inscription **numbers** without an ord.net collection cannot be checked by ord.net. Before this index, each check listed every Bitcoin wallet the member had saved, on Ordiscan or Xverse, because only a full numbered listing shows which numbers a wallet holds. On Xverse that costs one billed request per 25 inscriptions in each wallet.
 
-An inscription number always refers to the same inscription ID. Bouncer now learns each number's ID once and stores it in `ordinal_inscription_numbers`. When every number in a rule is known, the rule is checked with the Xverse batch owner lookup (`/v1/inscriptions/batch`). One request covers 25 IDs for any number of wallets, and the result is shared by every rule in the same check.
+An inscription number always refers to the same inscription ID. Bouncer now learns each number's ID once and stores it in `ordinal_inscription_numbers`. Ordiscan stays the first choice: while Ordiscan can answer, rules are checked by listing wallets on Ordiscan as before. When Ordiscan cannot answer (no key, a cooldown, or an exhausted monthly allowance) and every number in a rule is known, the rule is checked with the Xverse batch owner lookup (`/v1/inscriptions/batch`) instead of listing each wallet on Xverse. One request covers 25 IDs for any number of wallets, and the result is shared by every rule in the same check.
 
 ## Which rules use it
 
 - Number rules without an ord.net collection, with at most 100 inscriptions. Larger selections keep the wallet-listing path.
-- Explicit ID rules without a collection, with at most 100 IDs, when Subfrost is not in `ORDINALS_OWNERSHIP_PROVIDERS`. With Subfrost configured, its ID-only wallet listings are used as before.
+- Explicit ID rules without a collection, with at most 100 IDs, while neither Ordiscan nor Subfrost (if configured) can list wallets.
 - Combined-minimum groups and exports use the same batch, so matching IDs still deduplicate across rules.
 
 Collection rules and collection-scoped selections are unchanged; they use ord.net.
@@ -19,6 +19,10 @@ Collection rules and collection-scoped selections are unchanged; they use ord.ne
 3. **From wallet listings:** whenever a check still lists a wallet with numbers, the pairs inside that rule's selection are saved.
 
 Ordiscan lookups go through the same paced queue and monthly allowance counter as Ordiscan wallet listings. The usage log reports them as `number-lookup`.
+
+## Saving ID rules
+
+Saving an ID rule confirms that every ID exists. Lists of up to 100 IDs are checked on Ordiscan (`/v1/inscription/{id}`, one call each, reported as `id-lookup`). An ID Ordiscan does not know is rejected by name. Longer lists, or any Ordiscan failure, use the Xverse batch. A backend with either `ORDISCAN_API_KEY` or `XVERSE_API_KEY` can save these rules.
 
 ## Failure behavior
 

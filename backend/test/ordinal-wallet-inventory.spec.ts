@@ -58,10 +58,27 @@ describe('ordered Ordinals wallet ownership providers', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
-  it('reports Subfrost as an ID listing source only when configured', () => {
-    expect(service.hasIdListingProvider()).toBe(true);
+  it('reports whether a listing other than Xverse can answer now', async () => {
+    expect(service.hasPublicListing(true)).toBe(true);
+    jest.replaceProperty(EnvironmentConfig, 'ORDINALS_OWNERSHIP_PROVIDERS', 'subfrost,xverse');
+    expect(service.hasPublicListing(false)).toBe(true);
+    expect(service.hasPublicListing(true)).toBe(false); // Subfrost has no numbers.
     jest.replaceProperty(EnvironmentConfig, 'ORDINALS_OWNERSHIP_PROVIDERS', 'ordiscan,xverse');
-    expect(service.hasIdListingProvider()).toBe(false);
+    db.reserveOrdinalProviderRequest.mockResolvedValueOnce(false); // Monthly allowance used up.
+    await expect(service.inscriptionIdByNumber(1000, { priority: 'background' })).rejects.toThrow('unavailable');
+    expect(service.ordiscanReady()).toBe(false);
+    expect(service.hasPublicListing(false)).toBe(false);
+  });
+
+  it('checks an inscription ID on Ordiscan, treating 404 as not found without a cooldown', async () => {
+    fetchMock.mockResolvedValueOnce(response({ data: { inscription_id: id(7), inscription_number: 7 } }));
+    expect(await service.inscriptionExists(id(7), { priority: 'interactive' })).toBe(true);
+    expect(String(fetchMock.mock.calls[0][0])).toBe(`https://api.ordiscan.com/v1/inscription/${id(7)}`);
+    fetchMock.mockResolvedValueOnce(response({ error: 'not found' }, 404));
+    expect(await service.inscriptionExists(id(8), { priority: 'interactive' })).toBe(false);
+    expect(service.ordiscanReady()).toBe(true);
+    fetchMock.mockResolvedValueOnce(response({ data: { inscription_id: id(9) } }));
+    await expect(service.inscriptionExists(id(8), { priority: 'interactive' })).rejects.toThrow('unavailable');
   });
 
   it('bounds background wallet inventories to three while allowing a larger member cohort',async()=>{
