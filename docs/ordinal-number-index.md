@@ -22,7 +22,7 @@ Ordiscan lookups go through the same paced queue and monthly allowance counter a
 
 ## Failure behavior
 
-Until every number in a rule is known, the rule uses the existing wallet-listing path. If the table cannot be read, checks also fall back to listing. Database misses are rechecked after five minutes. A lookup answer whose number or ID does not match is rejected. Pairs that would map two numbers to one ID are not trusted.
+Until every number in a rule is known, the rule uses the existing wallet-listing path. If the table cannot be read, checks also fall back to listing. If the Xverse batch fails, for example when Xverse is out of credits, the check lists wallets instead (Ordiscan first) and the batch is skipped for 15 minutes. Database misses are rechecked after five minutes. A lookup answer whose number or ID does not match is rejected. Pairs that would map two numbers to one ID are not trusted.
 
 ## Migration
 
