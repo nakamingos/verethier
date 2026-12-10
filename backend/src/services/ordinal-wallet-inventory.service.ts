@@ -139,20 +139,47 @@ export class OrdinalWalletInventoryService {
       if (!data || !Array.isArray(data.data)) throw new Error(UNAVAILABLE);
       return { ids: this.ids(data.data), provider: 'ordiscan' };
     }
-    const inventory = new Map<string, number>();
+    const listing = await this.ordiscanListing(wallet, work);
+    const inventory = new Map([...listing].map(([id, item]) => [id, item.number] as [string, number]));
+    return { ids: new Set(inventory.keys()), numbers: inventory, provider: 'ordiscan' };
+  }
+
+  /** Whether Ordiscan knows this collection slug. Throws when Ordiscan cannot answer. */
+  async hasCollection(slug: string, work: OrdinalRequestWork): Promise<boolean> {
+    if (!EnvironmentConfig.ORDISCAN_API_KEY || !/^[a-z0-9][a-z0-9._-]{0,99}$/.test(slug)) throw new Error(UNAVAILABLE);
+    const data = await this.http('ordiscan', `https://api.ordiscan.com/v1/collection/${slug}`, {
+      headers: { Authorization: `Bearer ${EnvironmentConfig.ORDISCAN_API_KEY}`, Accept: 'application/json' },
+    }, work, true);
+    if (data === null) return false;
+    if (data?.data?.slug !== slug) throw new Error(UNAVAILABLE);
+    return true;
+  }
+
+  /** IDs this wallet holds in an Ordiscan collection, from its full Ordiscan listing. */
+  async collectionIds(wallet: string, slug: string, work: OrdinalRequestWork): Promise<Set<string>> {
+    if (!EnvironmentConfig.ORDISCAN_API_KEY) throw new Error(UNAVAILABLE);
+    const listing = await this.ordiscanListing(normalizeBitcoinAddress(wallet), work);
+    return new Set([...listing].filter(([, item]) => item.collection === slug).map(([id]) => id));
+  }
+
+  private async ordiscanListing(wallet: string, work: OrdinalRequestWork): Promise<Map<string, { number: number; collection: string | null }>> {
+    const base = `https://api.ordiscan.com/v1/address/${wallet}`;
+    const headers = { Authorization: `Bearer ${EnvironmentConfig.ORDISCAN_API_KEY}`, Accept: 'application/json' };
+    const listing = new Map<string, { number: number; collection: string | null }>();
     const seenNumbers = new Set<number>();
     for (let page = 1; page <= 1000; page++) {
       const data = await this.http('ordiscan', base + `/inscriptions?page=${page}`, { headers }, work);
       if (!data || !Array.isArray(data.data) || data.data.length > 100) throw new Error(UNAVAILABLE);
       for (const item of data.data) {
         if (!item || typeof item.inscription_id !== 'string' || !ORDINAL_INSCRIPTION_ID.test(item.inscription_id)
-          || inventory.has(item.inscription_id) || !Number.isSafeInteger(item.inscription_number)
+          || listing.has(item.inscription_id) || !Number.isSafeInteger(item.inscription_number)
           || seenNumbers.has(item.inscription_number) || typeof item.owner_address !== 'string'
-          || item.owner_address !== item.owner_address.trim() || normalizeBitcoinAddress(item.owner_address) !== wallet) throw new Error(UNAVAILABLE);
-        inventory.set(item.inscription_id, item.inscription_number);
+          || item.owner_address !== item.owner_address.trim() || normalizeBitcoinAddress(item.owner_address) !== wallet
+          || item.collection_slug != null && typeof item.collection_slug !== 'string') throw new Error(UNAVAILABLE);
+        listing.set(item.inscription_id, { number: item.inscription_number, collection: item.collection_slug ?? null });
         seenNumbers.add(item.inscription_number);
       }
-      if (data.data.length < 100) return { ids: new Set(inventory.keys()), numbers: inventory, provider: 'ordiscan' };
+      if (data.data.length < 100) return listing;
     }
     throw new Error(UNAVAILABLE);
   }

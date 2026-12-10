@@ -70,6 +70,19 @@ describe('ordered Ordinals wallet ownership providers', () => {
     expect(service.hasPublicListing(false)).toBe(false);
   });
 
+  it('confirms an Ordiscan collection and lists only a wallet\'s IDs in it', async () => {
+    fetchMock.mockResolvedValueOnce(response({ data: { slug: 'pizza-comrades', name: 'Pizza Comrades', item_count: 2222 } }));
+    expect(await service.hasCollection('pizza-comrades', { priority: 'interactive' })).toBe(true);
+    expect(String(fetchMock.mock.calls[0][0])).toBe('https://api.ordiscan.com/v1/collection/pizza-comrades');
+    fetchMock.mockResolvedValueOnce(response({ error: 'not found' }, 404));
+    expect(await service.hasCollection('unknown', { priority: 'interactive' })).toBe(false);
+    expect(service.ordiscanReady()).toBe(true);
+    const item = (n: number, collection_slug: string | null) => ({ inscription_id: id(n), inscription_number: n, owner_address: wallet, collection_slug });
+    fetchMock.mockResolvedValueOnce(response({ data: [item(1, 'pizza-comrades'), item(2, null), item(3, 'other')] }));
+    expect([...await service.collectionIds(wallet, 'pizza-comrades', { priority: 'interactive' })]).toEqual([id(1)]);
+    expect(String(fetchMock.mock.calls[2][0])).toBe(`https://api.ordiscan.com/v1/address/${wallet}/inscriptions?page=1`);
+  });
+
   it('checks an inscription ID on Ordiscan, treating 404 as not found without a cooldown', async () => {
     fetchMock.mockResolvedValueOnce(response({ data: { inscription_id: id(7), inscription_number: 7 } }));
     expect(await service.inscriptionExists(id(7), { priority: 'interactive' })).toBe(true);

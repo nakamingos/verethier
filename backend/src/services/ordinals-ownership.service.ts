@@ -24,6 +24,8 @@ const PAGE_LIMIT = 25;
 const MAX_PAGES = 40;
 /** After a failed owner batch, list wallets for this long before trying the batch again. */
 const BATCH_PAUSE = 15 * 60 * 1000;
+/** Most IDs a rule save confirms one by one on Ordiscan before using the Xverse batch. */
+const ORDISCAN_ID_CHECK_LIMIT = 125;
 const UNAVAILABLE = 'Ordinals verification is temporarily unavailable. Please try again.';
 class XverseSummaryError extends Error {}
 class XverseConflictError extends Error {}
@@ -143,7 +145,7 @@ export class OrdinalsOwnershipService {
   /** Confirms every ID exists: Ordiscan first for small lists, the Xverse batch otherwise. */
   private async validateIds(ids: string[]): Promise<void> {
     // One Ordiscan call per ID; larger lists would drain its monthly allowance.
-    if (ids.length <= MAX_INDEXED_SELECTION && this.inventories?.ordiscanReady()) {
+    if (ids.length <= ORDISCAN_ID_CHECK_LIMIT && this.inventories?.ordiscanReady()) {
       try {
         for (const id of ids) {
           if (!await this.inventories.inscriptionExists(id, { priority: 'interactive' })) throw new RuleInputError(`Inscription ${id} was not found.`);
@@ -242,9 +244,7 @@ export class OrdinalsOwnershipService {
         // An outage must not force us to discard a complete, usable trait list.
         const snapshot = trait.enabled ? usableOrdinalTraitSnapshot(rule) : null;
         if (trait.enabled && !snapshot) throw new Error(UNAVAILABLE);
-        const collectionId = ordinalCollectionId(rule.slug ?? '');
-        await this.getCollection(collectionId, ordinalRequestWork(context));
-        const ids = await this.walletIds(collectionId, addresses, context);
+        const ids = await this.collectionWalletIds(ordinalCollectionId(rule.slug ?? ''), addresses, context);
         return new Map([...ids].filter(id => !trait.enabled || snapshot!.inscription_ids.includes(id)).map(id => [id, 1n]));
       }
     }
@@ -471,6 +471,30 @@ export class OrdinalsOwnershipService {
     if (provider === 'ordnet' || traits) await this.getCollection(collectionId, ordinalRequestWork(context));
     if (!traits) return this.readCount(collectionId, addresses, context);
     return this.readTraitFallback(rule, collectionId, addresses, context, key);
+  }
+
+  /** Wallet IDs in a collection: Ordiscan listings first, Xverse when Ordiscan cannot answer or lacks the collection. */
+  private async collectionWalletIds(collectionId: string, addresses: string[], context: NftCheckContext): Promise<Set<string>> {
+    const work = ordinalRequestWork(context);
+    if (this.inventories?.ordiscanReady()) {
+      try {
+        if (await this.inventories.hasCollection(collectionId, work)) {
+          context.ordinalIds ||= new Map();
+          const ids = new Set<string>();
+          for (const wallet of addresses) {
+            const key = JSON.stringify([wallet, collectionId]);
+            if (!context.ordinalIds.has(key)) context.ordinalIds.set(key, this.inventories.collectionIds(wallet, collectionId, work));
+            for (const id of (await context.ordinalIds.get(key))!) ids.add(id);
+          }
+          return ids;
+        }
+      } catch {
+        // Fall through to Xverse with a fresh cache for these wallets.
+        for (const wallet of addresses) context.ordinalIds?.delete(JSON.stringify([wallet, collectionId]));
+      }
+    }
+    await this.getCollection(collectionId, work);
+    return this.walletIds(collectionId, addresses, context);
   }
 
   private async walletIds(collectionId: string, addresses: string[], context: NftCheckContext): Promise<Set<string>> {

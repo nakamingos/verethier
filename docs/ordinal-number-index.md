@@ -22,7 +22,7 @@ Ordiscan lookups go through the same paced queue and monthly allowance counter a
 
 ## Saving ID rules
 
-Saving an ID rule confirms that every ID exists. Lists of up to 100 IDs are checked on Ordiscan (`/v1/inscription/{id}`, one call each, reported as `id-lookup`). An ID Ordiscan does not know is rejected by name. Longer lists, or any Ordiscan failure, use the Xverse batch. A backend with either `ORDISCAN_API_KEY` or `XVERSE_API_KEY` can save these rules.
+Saving an ID rule confirms that every ID exists. Lists of up to 125 IDs are checked on Ordiscan (`/v1/inscription/{id}`, one call each, reported as `id-lookup`). An ID Ordiscan does not know is rejected by name. Longer lists, or any Ordiscan failure, use the Xverse batch. A backend with either `ORDISCAN_API_KEY` or `XVERSE_API_KEY` can save these rules.
 
 ## Failure behavior
 
