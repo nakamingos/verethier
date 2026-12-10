@@ -79,9 +79,13 @@ Interactive verification follows the selected and successfully proven wallet fam
 
 Earned roles whose definitions include another wallet family are left for complete scheduled checks rather than revoked from an incomplete negative result. Same-family alternative and combined rules still use saved wallets in that family. Complete scheduled and operator bulk checks retain their existing scope and provider policy. Backend logs record the interactive family scope and time the earned-role reconciliation stage separately. [Saved-wallet checks](saved-wallet-checks.md) use the same family scope for the family the member picks.
 
+## Ordiscan before Xverse
+
+Wherever Ordiscan can answer the same question, it is asked first and Xverse is the fallback: wallet listings, inscription number and ID lookups, and the collection-rule fallback used when ord.net and the stored collection data are both unavailable. That fallback lists the wallet on Ordiscan and keeps inscriptions whose `collection_slug` matches the rule. If Ordiscan does not know the slug, or cannot answer, Xverse confirms the collection and lists the wallet instead. Ordiscan calls count against its monthly allowance of 1,000 requests.
+
 ## Ordinals API usage logs
 
-Every outgoing Xverse and Ordiscan HTTP request, retries included, is counted in memory by provider, call type (for example `wallet-inventory`, `wallet-ids` or `batch-owners`) and priority (interactive or background). The `ProviderUsage` logger writes the past hour's totals at the top of each UTC hour and a daily total at midnight UTC. Hours with no calls are not logged. Counts reset when the backend restarts, and wallet addresses are never logged.
+Every outgoing Xverse and Ordiscan HTTP request, retries included, is counted in memory by provider, call type (for example `wallet-inventory`, `wallet-ids`, `batch-owners`, `number-lookup`, `id-lookup` or `collection-lookup`) and priority (interactive or background). The `ProviderUsage` logger writes the past hour's totals at the top of each UTC hour and a daily total at midnight UTC. Hours with no calls are not logged. Counts reset when the backend restarts, and wallet addresses are never logged.
 
 ## Floored Ethscriptions provider — implemented locally, not yet released
 

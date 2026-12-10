@@ -108,6 +108,7 @@ describe('Ordinals inscription number index', () => {
   it('labels Ordiscan number lookups in the usage log', () => {
     expect(ordiscanCallKind('https://api.ordiscan.com/v1/inscription/1000')).toBe('number-lookup');
     expect(ordiscanCallKind('https://api.ordiscan.com/v1/inscription/' + id(1))).toBe('id-lookup');
+    expect(ordiscanCallKind('https://api.ordiscan.com/v1/collection/pizza-comrades')).toBe('collection-lookup');
     expect(ordiscanCallKind('https://api.ordiscan.com/v1/address/bc1x/inscription-ids')).toBe('wallet-ids');
   });
 });
@@ -176,11 +177,38 @@ describe('Ordinals checks with indexed numbers', () => {
     inventories.inscriptionExists.mockRejectedValueOnce(new Error('Ordiscan is down'));
     await service.prepareInscriptionRule(id(5), null, 1);
     expect(request).toHaveBeenCalledTimes(1);
-    // Lists over 100 IDs use the batch so one save cannot drain the Ordiscan allowance.
+    // Lists over 125 IDs use the batch so one save cannot drain the Ordiscan allowance.
     inventories.inscriptionExists.mockClear();
-    await service.prepareInscriptionRule(Array.from({ length: 101 }, (_, n) => id(100 + n)).join(','), null, 1);
+    await service.prepareInscriptionRule(Array.from({ length: 125 }, (_, n) => id(100 + n)).join(','), null, 1);
+    expect(inventories.inscriptionExists).toHaveBeenCalledTimes(125);
+    inventories.inscriptionExists.mockClear();
+    await service.prepareInscriptionRule(Array.from({ length: 126 }, (_, n) => id(300 + n)).join(','), null, 1);
     expect(inventories.inscriptionExists).not.toHaveBeenCalled();
-    expect(request).toHaveBeenCalledTimes(6);
+    expect(request).toHaveBeenCalledTimes(7);
+  });
+
+  it('finds collection holdings on Ordiscan before Xverse when ord.net and the catalog are down', async () => {
+    jest.replaceProperty(EnvironmentConfig, 'XVERSE_API_KEY', 'test-key');
+    const inventories = {
+      ordiscanReady: jest.fn(() => true),
+      hasCollection: jest.fn(async () => true),
+      collectionIds: jest.fn(async () => new Set([id(1)])),
+    };
+    const ordnet = { snapshot: jest.fn().mockRejectedValue(new Error('ord.net down')) };
+    const catalog = { snapshot: jest.fn().mockRejectedValue(new Error('catalog down')) };
+    const service = new OrdinalsOwnershipService(ordnet as any, undefined, undefined, catalog as any, inventories as any);
+    jest.spyOn(service as any, 'readRule').mockResolvedValue(1n);
+    const request = jest.spyOn(service as any, 'request').mockResolvedValue({});
+    const collection = { asset_type: 'ordinal', slug: 'pizza-comrades', min_items: 1 } as any;
+    expect([...await service.matchingAssets(collection, [wallet], { checks: new Map() } as any)]).toEqual([[id(1), 1n]]);
+    expect(inventories.collectionIds).toHaveBeenCalledWith(wallet, 'pizza-comrades', expect.anything());
+    expect(request).not.toHaveBeenCalled();
+    // Ordiscan does not know the slug: Xverse confirms the collection and lists the wallet.
+    inventories.hasCollection.mockResolvedValueOnce(false);
+    const xverse = jest.spyOn(service as any, 'walletIds').mockResolvedValue(new Set([id(2)]));
+    request.mockResolvedValue({ id: 'pizza-comrades', name: 'Pizza Comrades' });
+    expect([...await service.matchingAssets(collection, [wallet], { checks: new Map() } as any)]).toEqual([[id(2), 1n]]);
+    expect(xverse).toHaveBeenCalledTimes(1);
   });
 
   it('lists wallets while numbers are unknown and learns the pairs it sees', async () => {

@@ -34,6 +34,7 @@ export function ordiscanCallKind(url: string): string {
   if (url.includes('/inscription-ids')) return 'wallet-ids';
   if (/\/v1\/inscription\/-?\d+$/.test(url)) return 'number-lookup';
   if (url.includes('/v1/inscription/')) return 'id-lookup';
+  if (url.includes('/v1/collection/')) return 'collection-lookup';
   if (url.includes('/inscriptions')) return 'wallet-inventory';
   return 'other';
 }
