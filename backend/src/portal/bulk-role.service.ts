@@ -399,10 +399,9 @@ export class BulkRoleService {
               // The dynamic reconciler removes excluded roles; a grants-only job must not.
               if(await this.roleActions.blockedBy(member,roleId)) {result.excluded.push(roleId);continue;}
               if(!held) {
-                if(job.mode==='grant') {
-                  const policy=this.checked(await this.db.from('verifier_role_actions').select('remove_role_ids').eq('server_id',job.server_id).eq('trigger_role_id',roleId).maybeSingle());
-                  if(policy?.remove_role_ids.some(id=>member.roles.cache.has(id))) {result.excluded.push(roleId);continue;}
-                }
+                // A grant may trigger this role's configured role action (for example a
+                // rank replacing a lower one), as interactive verification does: tracking
+                // the assignment below queues it.
                 if(!fresh()) throw new Error('Ownership response expired before grant');
                 const granted=await this.roles.addUserRoleDynamic(item.user_id,job.server_id,roleId,undefined,true);
                 if(granted==='suppressed') {result.excluded.push(roleId);continue;}
