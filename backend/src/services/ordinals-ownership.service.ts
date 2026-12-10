@@ -24,8 +24,8 @@ const PAGE_LIMIT = 25;
 const MAX_PAGES = 40;
 /** After a failed owner batch, list wallets for this long before trying the batch again. */
 const BATCH_PAUSE = 15 * 60 * 1000;
-/** Most IDs a rule save confirms one by one on Ordiscan before using the Xverse batch. */
-const ORDISCAN_ID_CHECK_LIMIT = 125;
+/** Most IDs an ID rule without a collection may list; each is confirmed on Ordiscan when saved. */
+const MAX_UNSCOPED_IDS = 125;
 const UNAVAILABLE = 'Ordinals verification is temporarily unavailable. Please try again.';
 class XverseSummaryError extends Error {}
 class XverseConflictError extends Error {}
@@ -142,10 +142,13 @@ export class OrdinalsOwnershipService {
     return fields;
   }
 
-  /** Confirms every ID exists: Ordiscan first for small lists, the Xverse batch otherwise. */
+  /** Confirms every ID exists: Ordiscan first, the Xverse batch only as the fallback. */
   private async validateIds(ids: string[]): Promise<void> {
-    // One Ordiscan call per ID; larger lists would drain its monthly allowance.
-    if (ids.length <= ORDISCAN_ID_CHECK_LIMIT && this.inventories?.ordiscanReady()) {
+    // One Ordiscan call per ID, so the list is capped to protect the monthly allowance.
+    if (ids.length > MAX_UNSCOPED_IDS) {
+      throw new RuleInputError(`Enter at most ${MAX_UNSCOPED_IDS} inscription IDs, or add an ord.net collection for a longer list.`);
+    }
+    if (this.inventories?.ordiscanReady()) {
       try {
         for (const id of ids) {
           if (!await this.inventories.inscriptionExists(id, { priority: 'interactive' })) throw new RuleInputError(`Inscription ${id} was not found.`);
