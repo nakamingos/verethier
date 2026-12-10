@@ -51,9 +51,14 @@ describe('Bulk role eligibility and grants',()=>{
   expect((await f.service.checkMember(job,{user_id:user,result:{}})).errors).toEqual([role]);expect(f.roles.addUserRoleDynamic).not.toHaveBeenCalled();
   f.service.walletSnapshot.mockResolvedValue({rows:[{address:'wallet'}],key:'original'});f.blocks.allowedAddresses.mockResolvedValueOnce(['wallet']).mockResolvedValueOnce([]);await f.service.checkMember(job,{user_id:user,result:{}});expect(f.roles.addUserRoleDynamic).not.toHaveBeenCalled();
  });
- it('does not grant excluded roles or trigger automatic removals in grants-only mode',async()=>{
-  const f=fixture();f.actions.blockedBy.mockResolvedValue(true);expect((await f.service.checkMember(job,{user_id:user,result:{}})).excluded).toEqual([role]);
-  f.actions.blockedBy.mockResolvedValue(false);f.query.maybeSingle.mockResolvedValue({data:{remove_role_ids:[source]},error:null});expect((await f.service.checkMember(job,{user_id:user,result:{}})).excluded).toEqual([role]);expect(f.roles.addUserRoleDynamic).not.toHaveBeenCalled();
+ it('does not grant roles excluded by a held role in grants-only mode',async()=>{
+  const f=fixture();f.actions.blockedBy.mockResolvedValue(true);expect((await f.service.checkMember(job,{user_id:user,result:{}})).excluded).toEqual([role]);expect(f.roles.addUserRoleDynamic).not.toHaveBeenCalled();
+ });
+ it('promotes in grants-only mode and leaves the replaced role to the tracked role action',async()=>{
+  const f=fixture();f.query.maybeSingle.mockResolvedValue({data:{remove_role_ids:[source]},error:null});
+  const result=await f.service.checkMember(job,{user_id:user,result:{}});
+  expect(result.granted).toEqual([role]);expect(result.excluded).toEqual([]);
+  expect(f.rules.trackRoleAssignment).toHaveBeenCalledWith(expect.objectContaining({roleId:role}));expect(f.roles.removeUserRole).not.toHaveBeenCalled();
  });
  it('preserves grants during retries and never counts a failed Discord grant',async()=>{
   const f=fixture();f.member.roles.cache.set(role,{});const result=await f.service.checkMember(job,{user_id:user,result:{granted:[role]}});expect(result.granted).toEqual([role]);expect(result.already_held).toEqual([]);
