@@ -1,5 +1,6 @@
 import { EthscriptionDataUnavailableError } from '@/utils/ethscription-data-error.util';
-import { checkPriority, ruleMatchesWalletScope } from '@/utils/check-priority.util';
+import { checkPriority } from '@/utils/check-priority.util';
+import { outputInVerificationScope } from '@/utils/combined-scope.util';
 import { expandRuleRoles } from '@/utils/rule-roles.util';
 import { stampRuleLabel } from '@/utils/stamp-rule.util';
 import { isSolanaRule } from '@/utils/solana-rule.util';
@@ -184,7 +185,7 @@ export class VerificationEngine {
     const allEntries = loadedRules
       ? expandRuleRoles(loadedRules.filter(r => ruleIds.some(id => String(id) === String(r.id)))).map(r => [r.id, r] as const)
       : ruleEntries.flatMap<readonly [string | number, VerifierRole | undefined]>(([id, rule]) => rule ? expandRuleRoles([rule]).map(r => [id, r] as const) : [[id, rule ?? undefined] as const]);
-    const entries = allEntries.filter(([,rule]) => !rule || ruleMatchesWalletScope(rule, context.verificationCheckFamilies));
+    const entries = allEntries.filter(([,rule]) => !rule || outputInVerificationScope(rule, context));
     const rules = entries.map(([, rule]) => rule).filter((rule): rule is VerifierRole => !!rule);
     // Scheduled contexts span many members. A numeric role for one member must
     // not force every later member onto a numbered (potentially paid) lookup.
@@ -336,7 +337,7 @@ export class VerificationEngine {
 
   private async evaluateRoleRules(userId: string, rules: VerifierRole[], context?: NftCheckContext): Promise<{ status: 'passed' | 'failed' | 'unavailable'; results: VerificationResult[] }> {
     const allRules = rules;
-    rules = rules.filter(rule => ruleMatchesWalletScope(rule, context?.verificationCheckFamilies));
+    rules = rules.filter(rule => outputInVerificationScope(rule, context));
     const partial = rules.length < allRules.length;
     if (!rules.length) return { status: partial ? 'unavailable' : 'failed', results: [] };
     const addresses = context ? await this.addressesForRun(userId, context) : await this.userAddressService.getUserAddresses(userId);

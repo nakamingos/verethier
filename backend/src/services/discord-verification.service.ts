@@ -1,7 +1,7 @@
 import type { WalletType } from '@/utils/wallet-address.util';
 import { counterpartyRuleLabel, isTokenAmountRule } from '@/utils/counterparty-rule.util';
 import { VerificationRequestError, VERIFICATION_REQUEST_UNAVAILABLE } from '@/utils/verification-request-error.util';
-import { ruleMatchesWalletScope } from '@/utils/check-priority.util';
+import { outputInVerificationScope } from '@/utils/combined-scope.util';
 import { RoleExcludedError } from '@/utils/role-excluded-error.util';
 import { expandRuleRoles } from '@/utils/rule-roles.util';
 import { BouncerLogService } from './bouncer-log.service';
@@ -838,7 +838,7 @@ export class DiscordVerificationService {
     const existingRoles = groupedRoleResults.filter(r => r.wasAlreadyAssigned);
     let description = '';
     const allRules = expandRuleRoles(await this.dbSvc.getRoleMappings(guildId, channelId ?? undefined))
-      .filter(rule => ruleMatchesWalletScope(rule, ownershipContext?.verificationCheckFamilies));
+      .filter(rule => outputInVerificationScope(rule, ownershipContext));
     const collectionNames = await this.getCollectionNamesForRules(allRules);
     if (newRoles.length > 0) {
       description += `\n\n**🎉 New Roles Assigned:**\n${newRoles.map(r => this.formatVerifiedRoleDisplay(r, allRules, collectionNames, walletFamily)).join('\n')}`;
@@ -1128,7 +1128,7 @@ export class DiscordVerificationService {
       
       // Recommendations follow the same channel scope as verification.
       const allRules = expandRuleRoles(await this.dbSvc.getRoleMappings(guildId, channelId))
-        .filter(rule => ruleMatchesWalletScope(rule, ownershipContext?.verificationCheckFamilies));
+        .filter(rule => outputInVerificationScope(rule, ownershipContext));
       
       // Filter out rules for roles they already have or were just assigned in this verification
       const unassignedRules = allRules.filter(rule => !excludedRoleIds.has(rule.role_id));

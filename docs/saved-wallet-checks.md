@@ -21,7 +21,7 @@ Members can check their saved wallets again without signing. The **Re-check save
 
 A check works like a signed verification in the chosen family, except that nobody signs:
 
-- **Rules:** it checks the same channel rules, limited to the same wallet family as Verify ([interactive wallet scope](verification-reliability.md#interactive-wallet-scope)). Ordinals and other Bitcoin lookups run only when the member picks Bitcoin.
+- **Rules:** it checks the same channel rules, limited to the same wallet family as Verify ([interactive wallet scope](verification-reliability.md#interactive-wallet-scope)). Ordinals and other Bitcoin lookups run only when the member picks Bitcoin, except for the other-network half of a combined minimum that spans families, which uses the member's saved wallets in that family.
 - **Wallets:** it reads the member's saved wallets in that family.
   - Blocked wallets are skipped.
   - Wallets that are inactive for this community stay inactive. Waking an inactive wallet still needs a signature ([wallet checking](wallet-checking.md)).

@@ -1,4 +1,5 @@
-import { interactiveWalletFamilies, ruleMatchesWalletScope } from '@/utils/check-priority.util';
+import { interactiveWalletFamilies } from '@/utils/check-priority.util';
+import { crossFamilyCombinedOutputs, ruleInVerificationScope } from '@/utils/combined-scope.util';
 import { BouncerLogService } from './bouncer-log.service';
 import { DynamicRoleService } from './dynamic-role.service';
 import { tokenRuleCriteria } from '@/utils/erc20-rule.util';
@@ -15,6 +16,7 @@ import { VerificationService } from './verification.service';
 import { DecodedData }   from '@/models/app.interface';
 import { matchRule }   from './utils/match-rule.util';
 import { NftCheckContext } from './nft-ownership.service';
+import { VerifierRole } from '@/models/verifier-role.interface';
 import { OrdinalsRequestScheduler } from './ordinals-request-scheduler.service';
 
 /**
@@ -104,6 +106,15 @@ export class VerifyService {
     }
   }
 
+  /** The proven family's rules, plus outputs that complete a combined minimum spanning networks. */
+  private scopeRules<T extends VerifierRole>(rules: T[], context: NftCheckContext): T[] {
+    context.verificationCombinedOutputs = crossFamilyCombinedOutputs(rules, context.verificationCheckFamilies);
+    if (context.verificationCombinedOutputs.size) {
+      Logger.log(`Verification scope: added ${context.verificationCombinedOutputs.size} cross-network combined rule output(s)`);
+    }
+    return rules.filter(rule => ruleInVerificationScope(rule, context));
+  }
+
   private async completeVerificationWithContext(
     payload: DecodedData & { address?: string },
     walletVerification: Awaited<ReturnType<WalletService['verifySignature']>>,
@@ -124,9 +135,9 @@ export class VerifyService {
       Logger.debug(`Channel-based verification for channelId: ${channelId}`);
       
       // Get ALL rules that apply to this channel
-      const rules = (await this.timed(payload.userId, 'rules', () => this.verificationSvc.getRulesForChannel(
+      const rules = this.scopeRules(await this.timed(payload.userId, 'rules', () => this.verificationSvc.getRulesForChannel(
         payload.discordId, channelId
-      ))).filter(rule => ruleMatchesWalletScope(rule, ownershipContext.verificationCheckFamilies));
+      )), ownershipContext);
       
       if (!rules || rules.length === 0) {
         Logger.warn(`No rules found for channelId: ${channelId}`);
@@ -196,8 +207,7 @@ export class VerifyService {
     Logger.debug(`Unified verification path for address: ${address}`);
     
     // Get all rules for the current guild using the unified verification service
-    const rules = (await this.timed(payload.userId, 'rules', () => this.verificationSvc.getAllRulesForServer(payload.discordId)))
-      .filter(rule => ruleMatchesWalletScope(rule, ownershipContext.verificationCheckFamilies));
+    const rules = this.scopeRules(await this.timed(payload.userId, 'rules', () => this.verificationSvc.getAllRulesForServer(payload.discordId)), ownershipContext);
     
     if (!rules || rules.length === 0) {
       const errorMsg = 'No verification rules found for this server';

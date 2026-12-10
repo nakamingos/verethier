@@ -25,6 +25,8 @@ const ABI = parseAbi([
 export interface NftCheckContext {
   /** Selected family for interactive proofs; absent on full scheduled checks. */
   verificationCheckFamilies?: ReadonlySet<string>;
+  /** Rule outputs ("ruleId:roleId") outside those families that complete a cross-network combined minimum. */
+  verificationCombinedOutputs?: ReadonlySet<string>;
   walletCheck?: WalletCheckRun;
   /** Provider families explicitly selected for a grants-only bulk run. */
   bulkCheckFamilies?: ReadonlySet<string>;

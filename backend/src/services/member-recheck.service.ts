@@ -6,7 +6,8 @@ import {
 } from 'discord.js';
 import { VerifierRole } from '@/models/verifier-role.interface';
 import { BoundedMap } from '@/utils/bounded-cache.util';
-import { checkFamily, interactiveWalletFamilies, ruleMatchesWalletScope } from '@/utils/check-priority.util';
+import { checkFamily, interactiveWalletFamilies } from '@/utils/check-priority.util';
+import { crossFamilyCombinedOutputs, ruleInVerificationScope } from '@/utils/combined-scope.util';
 import { boundedEmbedDescription } from '@/utils/discord-embed.util';
 import { WalletType } from '@/utils/wallet-address.util';
 import { walletCheckNetwork, walletMatchesRule } from '@/utils/wallet-check.util';
@@ -195,11 +196,14 @@ export class MemberRecheckService {
     | { kind: 'checked'; roleResults: any[]; revoked: number; address: string; context: NftCheckContext }
   > {
     const families = interactiveWalletFamilies(family);
-    const rules = (await this.verificationSvc.getRulesForChannel(guildId, channelId)).filter(rule => ruleMatchesWalletScope(rule, families));
+    const channelRules = await this.verificationSvc.getRulesForChannel(guildId, channelId);
+    // Combined minimums that span networks also read the member's other saved wallets.
+    const context: NftCheckContext = { checks: new Map(), verificationCheckFamilies: families,
+      verificationCombinedOutputs: crossFamilyCombinedOutputs(channelRules, families) };
+    const rules = channelRules.filter(rule => ruleInVerificationScope(rule, context));
     if (!rules.length) return { kind: 'no-rules' };
     const wallets = (await this.activeWallets(userId, guildId, rules)).get(family) ?? [];
     if (!wallets.length) return { kind: 'no-wallets' };
-    const context: NftCheckContext = { checks: new Map(), verificationCheckFamilies: families };
     context.ordinalNeedsNumbers = rules.some(rule => rule.asset_type === 'ordinal' && rule.inscription_criteria?.kind === 'numbers' && !rule.inscription_criteria.collection_slug);
     const finish = family === 'bitcoin' ? this.ordinalRequests?.beginVerification() : undefined;
     const startedAt = Date.now();
