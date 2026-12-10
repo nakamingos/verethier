@@ -132,6 +132,16 @@ describe('MemberRecheckService', () => {
     }
     const last = (interaction: any) => interaction.editReply.mock.calls.at(-1)[0];
 
+    it('adds the other-network half of a combined minimum to a single-family check', async () => {
+      const ethscriptions = rule(150, { asset_type: 'ethscription', role_id: 'gefreiter', min_items: 5 });
+      const pizza = rule(177, { asset_type: 'ordinal', role_id: 'gefreiter', min_items: 5 });
+      verification.getRulesForChannel.mockResolvedValue([ethRule, ethscriptions, pizza, ordinalRule]);
+      await service.handleButton(click('bitcoin'));
+      const [, ids, , context] = verification.verifyUserBulk.mock.calls[0];
+      expect(ids).toEqual([150, 177, 3]);
+      expect([...context.verificationCombinedOutputs]).toEqual(['150:gefreiter']);
+    });
+
     it('checks one family against active saved wallets and grants roles as the member\'s own check', async () => {
       const interaction = click('evm');
       await service.handleButton(interaction);
