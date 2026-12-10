@@ -41,7 +41,10 @@ export class BulkRoleReadCache {
         return read.promise;
       },
     };
-    return { context, isFresh: (slugs?: ReadonlySet<string>) => [...used].every(read => read.failed || slugs && !slugs.has(read.slug) || read.expires > Date.now()) };
+    // `since` (default: now) is when a recheck that used these reads started: a
+    // scan completed during it, or a reused one still current when it began, is
+    // valid evidence for it.
+    return { context, isFresh: (slugs?: ReadonlySet<string>, since = Date.now()) => [...used].every(read => read.failed || slugs && !slugs.has(read.slug) || read.expires > since) };
   }
 
   clear(jobId: string) {

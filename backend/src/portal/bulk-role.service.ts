@@ -20,6 +20,11 @@ import { PrivacyService } from './privacy.service';
 import { BulkRolePreviewDto } from './bulk-role.dto';
 
 class BulkStopped extends Error {}
+/** A short log reason; long tokens such as wallet addresses are not written to logs. */
+function bulkErrorReason(error: unknown): string {
+  const message=error instanceof Error ? error.message : 'unknown error';
+  return message.replace(/\b(?:0x)?[a-z0-9]{26,}\b/gi,'[redacted]').slice(0,160);
+}
 export function bulkRunKey(job: any): string {
   const action = [...(job.actions || [])].reverse().find(entry =>
     ['start', 'resume'].includes(entry.action) || entry.action === 'retry' && entry.new_run !== false);
@@ -314,7 +319,15 @@ export class BulkRoleService {
         return checked;
       } finally {timing.eligibility_work_ms+=Date.now()-started;}
     };
-    const checks=bulkRoleChecks(checkedRoles,async roleId=>({checked:await evaluate(roleId,initial.context),checkedAt:Date.now()}));
+    // Prefetched results must still be current when used. A recheck runs in a new
+    // evidence context, so its reads are judged from when it started: otherwise a
+    // role whose collection scans together exceed the freshness window could
+    // never be granted, however often it was rechecked.
+    const run=async (roleId:string, context:NftCheckContext, recheck=false) => {
+      const startedAt=recheck ? Date.now() : undefined;
+      return {checked:await evaluate(roleId,context),startedAt,checkedAt:Date.now()};
+    };
+    const checks=bulkRoleChecks(checkedRoles,roleId=>run(roleId,initial.context));
     try { for(const roleId of targetRoles) {
       try {
         if(skip(roleId)) {
@@ -323,10 +336,10 @@ export class BulkRoleService {
         }
         const selected=targets.find(r=>r.role_id===roleId);
         const planned=checks.results.get(roleId);
-        const outcome=planned ? await planned : {value:{checked:await evaluate(roleId,initial.context),checkedAt:Date.now()},error:undefined,stopped:false};
+        const outcome=planned ? await planned : {value:await run(roleId,initial.context),error:undefined,stopped:false};
         if(outcome.error) throw outcome.error;
         if(outcome.stopped) throw new BulkStopped('Check stopped');
-        let {checked,checkedAt}=outcome.value!;
+        let {checked,startedAt,checkedAt}=outcome.value!;
         if(checked.status==='unavailable') {result.unavailable.push(roleId);continue;}
         // A non-mutating failure does not need another ownership request just
         // because an earlier role/provider took longer than the freshness window.
@@ -344,10 +357,10 @@ export class BulkRoleService {
             .filter((slug): slug is string=>Boolean(slug)));
           return roleCollections.get(roleId);
         };
-        const fresh=()=>evidence.isFresh(collections()) && Date.now()-checkedAt<60000;
+        const fresh=()=>evidence.isFresh(collections(),startedAt) && Date.now()-checkedAt<60000;
         if(!fresh()) {
           evidence=memberEvidence();evidenceRuns.push(evidence.context);
-          checked=await evaluate(roleId,evidence.context);checkedAt=Date.now();
+          ({checked,startedAt,checkedAt}=await run(roleId,evidence.context,true));
           if(checked.status==='unavailable') {result.unavailable.push(roleId);continue;}
         }
         // No mutation is needed for a failed role the member does not hold.
@@ -359,7 +372,7 @@ export class BulkRoleService {
         timing.mutation_queue_ms+=Date.now()-queuedAt;
         if(!fresh()) {
           release();
-          evidence=memberEvidence();evidenceRuns.push(evidence.context);checked=await evaluate(roleId,evidence.context);checkedAt=Date.now();
+          evidence=memberEvidence();evidenceRuns.push(evidence.context);({checked,startedAt,checkedAt}=await run(roleId,evidence.context,true));
           if(checked.status==='unavailable') {result.unavailable.push(roleId);continue;}
           if(checked.status==='failed' && (job.mode==='grant' || !member.roles.cache.has(roleId))) {result.ineligible.push(roleId);continue;}
           queuedAt=Date.now();release=await this.mutations.acquire();
@@ -428,6 +441,7 @@ export class BulkRoleService {
       } catch (error) {
         if(error instanceof BulkStopped) {result.interrupted=true;break;}
         result.errors.push(roleId);
+        Logger.warn(`Bulk role check error: job=${job.id}; role=${roleId}; reason=${bulkErrorReason(error)}`);
       }
     } } finally {checks.stop();await checks.done;}
     if(!result.interrupted)for(const context of evidenceRuns)await this.engine.finishWalletChecks?.(context);
