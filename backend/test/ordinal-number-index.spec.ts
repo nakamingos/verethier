@@ -177,14 +177,15 @@ describe('Ordinals checks with indexed numbers', () => {
     inventories.inscriptionExists.mockRejectedValueOnce(new Error('Ordiscan is down'));
     await service.prepareInscriptionRule(id(5), null, 1);
     expect(request).toHaveBeenCalledTimes(1);
-    // Lists over 125 IDs use the batch so one save cannot drain the Ordiscan allowance.
+    // Unscoped ID rules stop at 125 IDs so one save cannot drain the Ordiscan allowance.
     inventories.inscriptionExists.mockClear();
     await service.prepareInscriptionRule(Array.from({ length: 125 }, (_, n) => id(100 + n)).join(','), null, 1);
     expect(inventories.inscriptionExists).toHaveBeenCalledTimes(125);
     inventories.inscriptionExists.mockClear();
-    await service.prepareInscriptionRule(Array.from({ length: 126 }, (_, n) => id(300 + n)).join(','), null, 1);
+    await expect(service.prepareInscriptionRule(Array.from({ length: 126 }, (_, n) => id(300 + n)).join(','), null, 1))
+      .rejects.toThrow('Enter at most 125 inscription IDs, or add an ord.net collection for a longer list.');
     expect(inventories.inscriptionExists).not.toHaveBeenCalled();
-    expect(request).toHaveBeenCalledTimes(7);
+    expect(request).toHaveBeenCalledTimes(1);
   });
 
   it('finds collection holdings on Ordiscan before Xverse when ord.net and the catalog are down', async () => {
