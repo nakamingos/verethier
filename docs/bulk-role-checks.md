@@ -42,6 +42,8 @@ A member is counted as processed only after completion or the final exhausted at
 
 Freshness checks consider only the public collections relevant to the role about to change. An expired collection read used by another role no longer invalidates otherwise current evidence for an unrelated role. Ineligible results that require no role mutation do not trigger a redundant provider recheck merely because earlier work exceeded one minute; removals of held roles and all grants still require fresh ownership and the existing current-state guards. Member-private caches and provider pacing are preserved.
 
+A recheck's collection reads are judged from when that recheck started: scans it completed, or shared scans still current when it began, are valid for it, and the role change must still follow within 60 seconds of the recheck finishing. Previously every read had to be under 60 seconds old at the moment of mutation, so a role combining several collections whose scans together took longer than a minute (the comrade ranks) could never be granted and failed after three attempts. Prefetched results keep the stricter rule and are rechecked once. A check error is now logged with the role and a short reason.
+
 The November 9 `dabl` incident was a late collection-parser failure (an ord.net bundle card), not a failed resume: the job kept renewing leases and retrying while the processed count stayed flat. The parser now handles bundle cards; see the backend README.
 
 ## Larger read cohorts and early qualification

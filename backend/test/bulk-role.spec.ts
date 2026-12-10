@@ -265,6 +265,18 @@ describe('Bulk worker throughput and fresh evidence',()=>{
   const result=await f.service.checkMember({...job,rule_id:null},{user_id:user,result:{}});
   expect(result.granted).toHaveLength(2);expect(read).toHaveBeenCalledTimes(2);expect(f.engine.evaluateRole).toHaveBeenCalledTimes(3);
  });
+ it('grants a role whose collection scans together take longer than the freshness window',async()=>{
+  let clock=0;jest.spyOn(Date,'now').mockImplementation(()=>clock);
+  const f=fixture();
+  // Each scan takes 40s, so the first has expired by the time the third completes.
+  const scan=(slug:string)=>async()=>{clock+=40000;return {slug,items:new Map(),fetched_at:new Date().toISOString()};};
+  f.engine.evaluateRole.mockImplementation(async(_user,_server,_role,context)=>{
+   for(const slug of ['pizza-comrades','yonder','beyondtheether']) await context.ordinalCollectionRead(slug,scan(slug));
+   return {status:'passed',results:[{isValid:true,ruleId:204}]};
+  });
+  const result=await f.service.checkMember({...job,rule_id:null},{user_id:user,result:{}});
+  expect(result.errors).toEqual([]);expect(result.granted).toEqual([role]);expect(f.engine.evaluateRole).toHaveBeenCalledTimes(2);
+ });
  it('refreshes non-collection ownership that expired while earlier role changes were being applied',async()=>{
   let clock=0;jest.spyOn(Date,'now').mockImplementation(()=>clock);
   const f=fixture();const rules=[f.rule,{...f.rule,id:205,role_id:role+'other'}];f.service.guard.mockResolvedValue(rules);
