@@ -3,7 +3,6 @@ import type { EthscriptionAsset } from '@/models/ethscription-ownership.interfac
 
 const ORIGIN = 'https://api.floored.app/v1';
 const ADDRESS = /^0x[0-9a-f]{40}$/i;
-const LEGACY_MARKET = '0xd3418772623be1a3cc6b6d45cb46420cedd9154a';
 const HASH = /^0x[0-9a-f]{64}$/i;
 const reads = new AsyncSemaphore(4);
 const PAGE_SIZE = 100;
@@ -20,9 +19,10 @@ export class FlooredReadError extends Error {
 /** Read-only v1 adapter. Never interprets failed/incomplete reads as empty wallets. */
 export class FlooredEthscriptionsClient {
   private cooldownUntil = 0;
-  private markets?: { expires: number; read: Promise<Set<string>> };
+  /** `knownMarkets` supplies the saved marketplace-contract list (see EthscriptionMarkets). */
+  constructor(private readonly apiKey?: string, private readonly knownMarkets: () => Promise<readonly string[]> = async () => []) {}
 
-  constructor(private readonly apiKey?: string) {}
+  get configured(): boolean { return !!this.apiKey; }
 
   supportsCollection(slug?: string): boolean {
     return !!this.apiKey && !!slug &&
@@ -69,13 +69,12 @@ export class FlooredEthscriptionsClient {
         if (items.has(id)) throw new FlooredReadError('duplicate_asset');
         if (row.currentOwner.toLowerCase() !== wallet) {
           // A previous owner alone does not establish beneficial ownership: the
-          // holder must also be a marketplace contract (an item listed for sale).
-          // The account endpoint reports isEscrowed=false for listings on every
-          // market, including Floored's own, so the flag is not required. The
-          // pinned legacy contract needs no marketplace-list read.
+          // holder must also be a known marketplace contract (an item listed for
+          // sale). The collection-scoped account endpoint reports isEscrowed=false
+          // for listings on every market, including Floored's own, so the flag is
+          // not required. The saved list is refreshed by scheduled checks.
           if (!ADDRESS.test(row.previousOwner) || row.previousOwner.toLowerCase() !== wallet ||
-            !(row.currentOwner.toLowerCase() === LEGACY_MARKET ||
-              (await this.marketAddresses(deadline)).has(row.currentOwner.toLowerCase())))
+            !(await this.knownMarkets()).includes(row.currentOwner.toLowerCase()))
             throw new FlooredReadError('ownership_mismatch');
         }
         const attributes = row.collectionItem.attributes;
@@ -92,19 +91,13 @@ export class FlooredEthscriptionsClient {
     throw new FlooredReadError('inventory_limit');
   }
 
-  private async marketAddresses(deadline: number): Promise<Set<string>> {
-    if (!this.markets || this.markets.expires <= Date.now()) {
-      const read = this.request('/marketplaces', deadline).then(body => {
-        if (!Array.isArray(body.data) || !body.data.length ||
-          !body.data.every(row => object(row) && ADDRESS.test(row.address)))
-          throw new FlooredReadError('invalid_marketplaces');
-        return new Set<string>(body.data.map(row => row.address.toLowerCase()));
-      });
-      const entry = { expires: Date.now() + 300_000, read };
-      this.markets = entry;
-      read.catch(() => { if (this.markets === entry) this.markets = undefined; });
-    }
-    return this.markets.read;
+  /** Floored's marketplace-contract list, read by the scheduled refresh. */
+  async marketplaces(): Promise<string[]> {
+    const body = await this.request('/marketplaces', Date.now() + READ_BUDGET_MS);
+    if (!Array.isArray(body.data) || !body.data.length ||
+      !body.data.every(row => object(row) && ADDRESS.test(row.address)))
+      throw new FlooredReadError('invalid_marketplaces');
+    return body.data.map(row => row.address.toLowerCase());
   }
 
   private async request(path: string, deadline: number): Promise<Record<string, any>> {
