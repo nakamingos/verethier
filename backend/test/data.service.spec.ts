@@ -56,6 +56,7 @@ describe('DataService', () => {
         return builder;
       }),
       order: jest.fn(() => builder),
+      limit: jest.fn(() => builder),
       then: (onFulfilled: (value: { data: any; error: any }) => unknown, onRejected?: (reason: any) => unknown) =>
         Promise.resolve(result).then(onFulfilled, onRejected),
       catch: (onRejected: (reason: any) => unknown) =>
@@ -265,6 +266,13 @@ describe('DataService', () => {
     expect(await service.matchingAssetIdsWithCriteria('wallet','one')).toEqual(['a','b']);
     expect(mockSupabase.from).toHaveBeenCalledTimes(3);
     expect(log.mock.calls[0][0]).toContain('status=complete');
+  });
+
+  it('retries a timed-out rule editor trait lookup once', async () => {
+    queueQuery({data: null, error: {code:'57014'}});
+    queueQuery({data: [{values: {Hat: 'Gold', Eyes: 'Blue'}}], error: null});
+    expect(await service.getAttributeKeys('one')).toEqual(['Eyes','Hat']);
+    expect(mockSupabase.from).toHaveBeenCalledTimes(2);
   });
 
   it('counts listings on every known market contract, including saved additions', async () => {
