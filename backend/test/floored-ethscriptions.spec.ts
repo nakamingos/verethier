@@ -53,7 +53,7 @@ describe('Floored Ethscriptions collection reads', () => {
     ['incorrect total', page([item()], false, 0, 2)],
     ['wrong collection', page([{ ...item(), collectionItem: { collectionSlug: 'other', attributes: {} } }])],
     ['missing metadata', page([{ ...item(), collectionItem: { collectionSlug: slug } }])],
-    ['arbitrary previous owner', page([{ ...item(), currentOwner: market }])],
+    ['arbitrary previous owner', page([{ ...item(), currentOwner: market, previousOwner: '0x' + '3'.repeat(40) }])],
     ['wrong offset', page([item()], false, 100)],
   ])('rejects %s instead of producing a negative ownership result', async (_, body) => {
     fetchMock.mockResolvedValue(response(body));
@@ -64,6 +64,15 @@ describe('Floored Ethscriptions collection reads', () => {
       currentOwner: '0xd3418772623be1a3cc6b6d45cb46420cedd9154a', isEscrowed: false }])));
     expect(await client.inventory([wallet], slug)).toHaveLength(1);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it('counts a listing on a recognized market even when its escrow flag is false', async () => {
+    fetchMock.mockResolvedValueOnce(response(page([{ ...item(), currentOwner: market, isEscrowed: false }])))
+      .mockResolvedValueOnce(response({ data: [{ address: market }] }));
+    expect(await client.inventory([wallet], slug)).toHaveLength(1);
+  });
+  it('rejects an item held by another owner without a matching previous owner', async () => {
+    fetchMock.mockResolvedValueOnce(response(page([{ ...item(), currentOwner: market, previousOwner: '0x' + '3'.repeat(40) }])));
+    await expect(client.inventory([wallet], slug)).rejects.toThrow('ownership_mismatch');
   });
   it('rejects an unrecognized escrow contract', async () => {
     fetchMock.mockResolvedValueOnce(response(page([{ ...item(), currentOwner: market, isEscrowed: true }])))
