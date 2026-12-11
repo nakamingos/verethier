@@ -23,7 +23,8 @@ const supabase = createClient(
 
 /**
  * The marketplace database cancels slow statements, sometimes on the first
- * request after an idle period; one immediate retry usually succeeds.
+ * request after an idle period; one immediate retry usually succeeds. Used for
+ * every read except the quick setup health check.
  */
 async function retryStatementTimeout<T extends { error: any }>(run: () => PromiseLike<T>): Promise<T> {
   const first = await run();
@@ -87,11 +88,11 @@ export class DataService {
     const pageSize = 1000;
     const uniqueSlugs = new Set<string>();
     for (let offset = 0; ; offset += pageSize) {
-      const { data, error } = await supabase
+      const { data, error } = await retryStatementTimeout(() => supabase
         .from('collections')
         .select('slug')
         .order('slug', { ascending: true })
-        .range(offset, offset + pageSize - 1);
+        .range(offset, offset + pageSize - 1));
       if (error || !Array.isArray(data)) throw new Error(error?.message || 'Collections could not be read.');
       for (const row of data) if (row.slug) uniqueSlugs.add(row.slug);
       if (data.length < pageSize) break;
@@ -112,10 +113,10 @@ export class DataService {
       return {};
     }
 
-    const { data, error } = await supabase
+    const { data, error } = await retryStatementTimeout(() => supabase
       .from('collections')
       .select('slug, name, singleName')
-      .in('slug', uniqueSlugs);
+      .in('slug', uniqueSlugs));
 
     if (error) throw new Error(error.message);
 
@@ -145,10 +146,10 @@ export class DataService {
     try {
       // If no slug specified or it's 'ALL', get a small sample of attributes
       if (!slug || slug === 'ALL' || slug === 'all-collections') {
-        const { data, error } = await supabase
+        const { data, error } = await retryStatementTimeout(() => supabase
           .from('attributes_new')
           .select('values')
-          .limit(CONSTANTS.LIMITS.ATTRIBUTE_SAMPLE_SIZE);
+          .limit(CONSTANTS.LIMITS.ATTRIBUTE_SAMPLE_SIZE));
         
         if (error) throw new Error(error.message);
         
@@ -163,11 +164,11 @@ export class DataService {
       }
 
       // For specific slug, get first 200 items (sufficient for ~12 attribute keys)
-      const { data, error } = await supabase
+      const { data, error } = await retryStatementTimeout(() => supabase
         .from('attributes_new')
         .select('values')
         .eq('slug', slug)
-        .limit(CONSTANTS.LIMITS.ATTRIBUTE_PAGINATION);
+        .limit(CONSTANTS.LIMITS.ATTRIBUTE_PAGINATION));
 
       if (error) {
         throw new Error(error.message);
@@ -209,10 +210,10 @@ export class DataService {
       
       // If no slug specified or it's 'ALL', get a small sample
       if (!slug || slug === 'ALL' || slug === 'all-collections') {
-        const { data: attributeData, error } = await supabase
+        const { data: attributeData, error } = await retryStatementTimeout(() => supabase
           .from('attributes_new')
           .select('values')
-          .limit(50); // Limit to prevent large responses
+          .limit(50)); // Limit to prevent large responses
         
         if (error) throw new Error(error.message);
         data = attributeData;
@@ -231,11 +232,11 @@ export class DataService {
           
           AppLogger.debug(`📄 [DataService] Fetching page ${page + 1}, offset: ${offset}`, 'DataService');
           
-          const { data: pageData, error } = await supabase
+          const { data: pageData, error } = await retryStatementTimeout(() => supabase
             .from('attributes_new')
             .select('values')
             .eq('slug', slug)
-            .range(offset, offset + pageSize - 1);
+            .range(offset, offset + pageSize - 1));
 
           if (error) {
             AppLogger.error(`❌ [DataService] Error on page ${page + 1}:`, error.message, 'DataService');
@@ -354,17 +355,12 @@ export class DataService {
       while (page < maxPages) {
         const offset = page * pageSize;
         
-        let query = supabase
-          .from('attributes_new')
-          .select('values');
-
-        // Handle specific slug vs all collections
-        if (slug && slug !== 'ALL' && slug !== 'all-collections') {
-          query = query.eq('slug', slug);
-        }
-        // For 'ALL' case, don't add slug filter to get data from all collections
-
-        const { data: pageData, error } = await query.range(offset, offset + pageSize - 1);
+        // Handle specific slug vs all collections; 'ALL' reads every collection.
+        const { data: pageData, error } = await retryStatementTimeout(() => {
+          const query = supabase.from('attributes_new').select('values');
+          return (slug && slug !== 'ALL' && slug !== 'all-collections' ? query.eq('slug', slug) : query)
+            .range(offset, offset + pageSize - 1);
+        });
 
         if (error) {
           AppLogger.error(`Error fetching ALL attribute values for ${slug}:${attributeKey}:`, error.message);
