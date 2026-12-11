@@ -1,8 +1,10 @@
 import { FlooredEthscriptionsClient, FlooredReadError } from '@/services/floored-ethscriptions.client';
 import { AsyncSemaphore } from '@/utils/async-semaphore.util';
 import { EthscriptionDataUnavailableError } from '@/utils/ethscription-data-error.util';
-import { Injectable, Logger } from '@nestjs/common';
-import { createClient } from '@supabase/supabase-js';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { EthscriptionMarkets } from '@/services/ethscription-markets';
 import { EnvironmentConfig } from '@/config/environment.config';
 import { AppLogger } from '@/utils/app-logger.util';
 import { CONSTANTS } from '@/constants';
@@ -20,6 +22,15 @@ const supabase = createClient(
 );
 
 /**
+ * The marketplace database cancels slow statements, sometimes on the first
+ * request after an idle period; one immediate retry usually succeeds.
+ */
+async function retryStatementTimeout<T extends { error: any }>(run: () => PromiseLike<T>): Promise<T> {
+  const first = await run();
+  return first.error?.code === '57014' ? run() : first;
+}
+
+/**
  * DataService
  * 
  * Handles all data operations related to asset ownership verification.
@@ -35,7 +46,24 @@ const supabase = createClient(
 export class DataService {
   private readonly logger = new Logger(DataService.name);
   private readonly traitReads = new AsyncSemaphore(2);
-  private readonly floored = new FlooredEthscriptionsClient(EnvironmentConfig.FLOORED_API_KEY);
+  private readonly markets: EthscriptionMarkets;
+  private readonly floored: FlooredEthscriptionsClient;
+
+  constructor(@Optional() @Inject('SUPABASE_CLIENT') db?: SupabaseClient) {
+    this.markets = new EthscriptionMarkets(db);
+    this.floored = new FlooredEthscriptionsClient(EnvironmentConfig.FLOORED_API_KEY, () => this.markets.addresses());
+  }
+
+  /** Refreshes the saved marketplace-contract list when scheduled checks start. */
+  @Cron(EnvironmentConfig.DYNAMIC_ROLE_CRON)
+  async refreshMarkets(): Promise<void> {
+    if (EnvironmentConfig.IS_TEST || !this.floored.configured) return;
+    try { this.markets.remember(await this.floored.marketplaces()); }
+    catch (error) {
+      const reason = error instanceof FlooredReadError ? error.message : 'request_failed';
+      this.logger.warn(`Ethscriptions market list refresh unavailable; using the saved list; reason=${reason}`);
+    }
+  }
 
   async checkSetupHealth(traits: boolean): Promise<void> {
     const result = await supabase.from('ethscriptions').select('hashId').limit(1).abortSignal(AbortSignal.timeout(6000));
@@ -455,10 +483,11 @@ export class DataService {
 
   private async readEthscriptionAssets(wallets: string[]): Promise<EthscriptionAsset[]> {
     const startedAt = Date.now();
-    const market = '0xd3418772623be1a3cc6b6d45cb46420cedd9154a';
     const assets = new Map<string, EthscriptionAsset>();
     let pages = 0;
     try {
+      // A listed item is held by a market contract with the seller as previous owner.
+      const markets = await this.markets.addresses();
       // Separate direct and escrow predicates so neither needs a cross-column OR.
       // Do not join metadata while locating owned rows. Both inventories must be
       // complete before any rule can interpret a zero as absence of holdings.
@@ -466,9 +495,11 @@ export class DataService {
         const batch = wallets.slice(index, index + 50);
         const reads = await Promise.allSettled([false, true].map(async escrow => {
           for (let offset = 0; ; offset += 500) {
-            let query = supabase.from('ethscriptions').select('hashId, slug');
-            query = escrow ? query.eq('owner', market).in('prevOwner', batch) : query.in('owner', batch);
-            const { data, error } = await query.order('hashId', { ascending: true }).range(offset, offset + 499);
+            const { data, error } = await retryStatementTimeout(() => {
+              const query = supabase.from('ethscriptions').select('hashId, slug');
+              return (escrow ? query.in('owner', markets).in('prevOwner', batch) : query.in('owner', batch))
+                .order('hashId', { ascending: true }).range(offset, offset + 499);
+            });
             pages++;
             if (error || !Array.isArray(data)) throw error || { code: 'invalid_response' };
             for (const row of data) {
@@ -516,8 +547,8 @@ export class DataService {
     try {
       // The join now starts from at most 50 already identified primary keys,
       // rather than joining metadata during an entire ownership scan.
-      const { data, error } = await supabase.from('ethscriptions')
-        .select('hashId, attributes_new(values)').in('hashId', ids);
+      const { data, error } = await retryStatementTimeout(() => supabase.from('ethscriptions')
+        .select('hashId, attributes_new(values)').in('hashId', ids));
       if (error || !Array.isArray(data)) throw error || { code: 'invalid_response' };
       const result = new Map<string, EthscriptionAsset['attributes_new']>();
       for (const row of data) {

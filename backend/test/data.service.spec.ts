@@ -11,6 +11,7 @@ jest.mock('@supabase/supabase-js', () => ({
 }));
 
 import { DataService } from '../src/services/data.service';
+import { SEED_MARKET_CONTRACTS } from '../src/services/ethscription-markets';
 
 type QueryRecorder = {
   table?: string;
@@ -200,7 +201,7 @@ describe('DataService', () => {
     const direct = mockSupabase.from.mock.results[0].value;
     expect(direct.in).toHaveBeenCalledWith('owner', ['0xabc','0xdef']);
     const escrow = mockSupabase.from.mock.results[1].value;
-    expect(escrow.eq).toHaveBeenCalledWith('owner', '0xd3418772623be1a3cc6b6d45cb46420cedd9154a');
+    expect(escrow.in).toHaveBeenCalledWith('owner', [...SEED_MARKET_CONTRACTS].sort());
     expect(escrow.in).toHaveBeenCalledWith('prevOwner', ['0xabc','0xdef']);
     expect(query.in).toEqual(['hashId', ['0xA','0xB']]);
 
@@ -245,19 +246,43 @@ describe('DataService', () => {
     const log = jest.spyOn(Logger.prototype,'log').mockImplementation(() => {});
     queueQuery({data: [], error: null});
     queueQuery({data: null, error: {code:'57014',message:'canceling statement due to statement timeout: private wallet'}});
+    queueQuery({data: null, error: {code:'57014',message:'canceling statement due to statement timeout: private wallet'}});
     const context = {checks:new Map()};
     await expect(service.matchingAssetIdsWithCriteria('wallet','one','ALL','ALL',1,context)).rejects.toBeInstanceOf(EthscriptionDataUnavailableError);
     await expect(service.matchingAssetIdsWithCriteria('wallet','two','ALL','ALL',1,context)).rejects.toBeInstanceOf(EthscriptionDataUnavailableError);
-    expect(mockSupabase.from).toHaveBeenCalledTimes(2);
+    expect(mockSupabase.from).toHaveBeenCalledTimes(3); // one retry, then unavailable
     expect(warning).toHaveBeenCalledTimes(1);
     expect(warning.mock.calls[0][0]).toContain('reason=statement_timeout');
     expect(warning.mock.calls[0][0]).not.toContain('private wallet');
     expect(log).not.toHaveBeenCalled();
   });
 
+  it('retries a statement timeout once and uses the successful second read', async () => {
+    const log = jest.spyOn(Logger.prototype,'log').mockImplementation(() => {});
+    queueQuery({data: [{hashId:'a',slug:'one'}], error: null});
+    queueQuery({data: null, error: {code:'57014'}});
+    queueQuery({data: [{hashId:'b',slug:'one'}], error: null});
+    expect(await service.matchingAssetIdsWithCriteria('wallet','one')).toEqual(['a','b']);
+    expect(mockSupabase.from).toHaveBeenCalledTimes(3);
+    expect(log.mock.calls[0][0]).toContain('status=complete');
+  });
+
+  it('counts listings on every known market contract, including saved additions', async () => {
+    const added = '0x' + '5'.repeat(40);
+    const db: any = { from: jest.fn(() => ({ select: async () => ({ data: [{ address: added }], error: null }) })) };
+    const withSaved = new DataService(db);
+    queueQuery({data: [], error: null});
+    const escrow = queueQuery({data: [{hashId:'listed',slug:'one'}], error: null});
+    expect(await withSaved.matchingAssetIdsWithCriteria('wallet','one')).toEqual(['listed']);
+    const owners = (mockSupabase.from.mock.results[1].value.in as jest.Mock).mock.calls.find(call => call[0] === 'owner')[1];
+    expect(owners).toEqual([...SEED_MARKET_CONTRACTS, added].sort());
+    expect(escrow.in).toEqual(['prevOwner', ['wallet']]);
+  });
+
   it('keeps collection counts available when scoped metadata times out and shares the failed trait read', async () => {
     const direct = queueInventory({data:[{hashId:'a',slug:'one'},{hashId:'b',slug:'two'}],error:null},false);
     const metadata = queueQuery({data:null,error:{code:'57014'}});
+    queueQuery({data:null,error:{code:'57014'}});
     const context = {checks:new Map()};
     expect(await service.checkAssetOwnershipWithCriteria('wallet','one','ALL','ALL',1,context)).toBe(1);
     await expect(service.matchingAssetIdsWithCriteria('wallet','one','ALL','ALL',1,context,{operator:'AND',conditions:[{key:'Hat',value:'Gold'}]})).rejects.toBeInstanceOf(EthscriptionDataUnavailableError);
@@ -266,7 +291,7 @@ describe('DataService', () => {
     expect(direct.select).toBe('hashId, slug');
     expect(direct.or).toBeUndefined();
     expect(metadata.in).toEqual(['hashId',['a']]);
-    expect(mockSupabase.from).toHaveBeenCalledTimes(3);
+    expect(mockSupabase.from).toHaveBeenCalledTimes(4);
   });
 
   it('deduplicates direct and escrow holdings before thresholds or metadata matching', async () => {
@@ -338,6 +363,7 @@ describe('DataService', () => {
     jest.spyOn(FlooredEthscriptionsClient.prototype, 'inventory').mockRejectedValue(new Error('provider unavailable'));
     queueQuery({ data: [], error: { code: '57014' } });
     queueQuery({ data: [], error: null });
+    queueQuery({ data: [], error: { code: '57014' } });
     await expect(service.matchingAssetIdsWithCriteria('wallet','comrades')).rejects.toThrow(EthscriptionDataUnavailableError);
   });
 

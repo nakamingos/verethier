@@ -10,7 +10,8 @@ const response = (body: any, status = 200, headers = {}) => new Response(JSON.st
 describe('Floored Ethscriptions collection reads', () => {
   let client: FlooredEthscriptionsClient;
   let fetchMock: jest.SpyInstance;
-  beforeEach(() => { client = new FlooredEthscriptionsClient('synthetic-key'); fetchMock = jest.spyOn(global, 'fetch'); });
+  let known: string[];
+  beforeEach(() => { known = [market]; client = new FlooredEthscriptionsClient('synthetic-key', async () => known); fetchMock = jest.spyOn(global, 'fetch'); });
   afterEach(() => jest.restoreAllMocks());
   it('requires a backend key and supports both legacy collection names', () => {
     expect(new FlooredEthscriptionsClient().supportsCollection(slug)).toBe(false);
@@ -43,9 +44,9 @@ describe('Floored Ethscriptions collection reads', () => {
     expect(await client.inventory([wallet], slug)).toEqual([]);
   });
   it('counts escrow only with a recognized market and matching previous owner', async () => {
-    fetchMock.mockResolvedValueOnce(response(page([{ ...item(), currentOwner: market, isEscrowed: true }])))
-      .mockResolvedValueOnce(response({ data: [{ address: market }] }));
+    fetchMock.mockResolvedValueOnce(response(page([{ ...item(), currentOwner: market, isEscrowed: true }])));
     expect(await client.inventory([wallet], slug)).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1); // the saved list, not a marketplace request
   });
   it.each([
     ['duplicate IDs', page([item(), item()])],
@@ -59,15 +60,14 @@ describe('Floored Ethscriptions collection reads', () => {
     fetchMock.mockResolvedValue(response(body));
     await expect(client.inventory([wallet], slug)).rejects.toThrow();
   });
-  it('preserves legacy pinned-market ownership when its endpoint escrow flag is false', async () => {
-    fetchMock.mockResolvedValue(response(page([{ ...item(),
-      currentOwner: '0xd3418772623be1a3cc6b6d45cb46420cedd9154a', isEscrowed: false }])));
-    expect(await client.inventory([wallet], slug)).toHaveLength(1);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+  it('reads the marketplace list for the scheduled refresh and rejects an invalid list', async () => {
+    fetchMock.mockResolvedValueOnce(response({ data: [{ address: market.toUpperCase().replace('0X', '0x') }] }))
+      .mockResolvedValueOnce(response({ data: [{ address: 'not-an-address' }] }));
+    expect(await client.marketplaces()).toEqual([market]);
+    await expect(client.marketplaces()).rejects.toThrow('invalid_marketplaces');
   });
   it('counts a listing on a recognized market even when its escrow flag is false', async () => {
-    fetchMock.mockResolvedValueOnce(response(page([{ ...item(), currentOwner: market, isEscrowed: false }])))
-      .mockResolvedValueOnce(response({ data: [{ address: market }] }));
+    fetchMock.mockResolvedValueOnce(response(page([{ ...item(), currentOwner: market, isEscrowed: false }])));
     expect(await client.inventory([wallet], slug)).toHaveLength(1);
   });
   it('rejects an item held by another owner without a matching previous owner', async () => {
@@ -75,8 +75,8 @@ describe('Floored Ethscriptions collection reads', () => {
     await expect(client.inventory([wallet], slug)).rejects.toThrow('ownership_mismatch');
   });
   it('rejects an unrecognized escrow contract', async () => {
-    fetchMock.mockResolvedValueOnce(response(page([{ ...item(), currentOwner: market, isEscrowed: true }])))
-      .mockResolvedValueOnce(response({ data: [{ address: wallet }] }));
+    known = ['0x' + '4'.repeat(40)];
+    fetchMock.mockResolvedValueOnce(response(page([{ ...item(), currentOwner: market, isEscrowed: true }])));
     await expect(client.inventory([wallet], slug)).rejects.toThrow('ownership_mismatch');
   });
   it('rejects changing inventory totals', async () => {
