@@ -68,13 +68,14 @@ export class FlooredEthscriptionsClient {
         const id = row.transactionHash.toLowerCase();
         if (items.has(id)) throw new FlooredReadError('duplicate_asset');
         if (row.currentOwner.toLowerCase() !== wallet) {
-          // A previous owner alone does not establish beneficial ownership.
-          // The account endpoint currently reports isEscrowed=false for some
-          // legacy-market rows. Preserve Bouncer's existing pinned-contract rule;
-          // other markets require both the escrow flag and catalog membership.
+          // A previous owner alone does not establish beneficial ownership: the
+          // holder must also be a marketplace contract (an item listed for sale).
+          // The account endpoint reports isEscrowed=false for listings on every
+          // market, including Floored's own, so the flag is not required. The
+          // pinned legacy contract needs no marketplace-list read.
           if (!ADDRESS.test(row.previousOwner) || row.previousOwner.toLowerCase() !== wallet ||
             !(row.currentOwner.toLowerCase() === LEGACY_MARKET ||
-              (row.isEscrowed && (await this.marketAddresses(deadline)).has(row.currentOwner.toLowerCase()))))
+              (await this.marketAddresses(deadline)).has(row.currentOwner.toLowerCase())))
             throw new FlooredReadError('ownership_mismatch');
         }
         const attributes = row.collectionItem.attributes;
