@@ -323,6 +323,16 @@
                               [options]="roleActionTargetChoices"
                               label="Remove roles" /></label>
                         </div>
+                        <label class="checkbox-label"
+                          ><input
+                            type="checkbox"
+                            [(ngModel)]="action.restore_on_loss"
+                            (ngModelChange)="roleActionReview = false"
+                            [disabled]="busy"
+                          />
+                          Give these roles back when Bouncer removes the trigger
+                          role.</label
+                        >
                         <div class="actions">
                           <button
                             [disabled]="
@@ -357,6 +367,14 @@
                             <li>{{ roleName(id) }}</li>
                           }
                         </ul>
+                        @if (action.restore_on_loss) {
+                          <p>
+                            When Bouncer removes
+                            {{ roleName(action.trigger_role_id) }}, give these
+                            roles back unless another role action still removes
+                            them.
+                          </p>
+                        }
                         <p>
                           Apply this action to previously tracked holders too.
                           Role changes are queued, audited and retried if
@@ -394,6 +412,9 @@
                           let last = $last
                         ) {
                           {{ roleName(id) }}{{ last ? "" : ", " }}
+                        }
+                        @if (action.restore_on_loss) {
+                          · gives them back when removed
                         }
                       </p>
                       <div class="actions">
@@ -2236,6 +2257,9 @@
                                     <span
                                       >{{ item.result.checked || 0 }} checked ·
                                       {{ item.result.removed || 0 }} removed ·
+                                      @if (item.result.restored) {
+                                        {{ item.result.restored }} given back ·
+                                      }
                                       {{ item.result.errors || 0 }} errors</span
                                     >
                                   } @else if (item.result.skipped) {
