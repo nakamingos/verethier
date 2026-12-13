@@ -1159,6 +1159,7 @@ export class PortalService {
       p_remove: dto.remove_role_ids ?? null,
       p_expected: dto.version || null,
       p_request: dto.request_id,
+      p_restore: dto.remove_role_ids == null ? null : dto.restore_on_loss ?? null,
     });
     if (error?.message?.includes('cycle'))
       throw new BadRequestException('Role actions cannot form a cycle.');

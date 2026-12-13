@@ -36,10 +36,10 @@ export class RoleActionService {
   }
 
   async enforce(guild: Guild, user: string, trigger: string) {
-    const result = { checked: 0, removed: 0, errors: 0 };
+    const result = { checked: 0, removed: 0, restored: 0, errors: 0 };
     const { data, error } = await this.db
       .from('verifier_role_actions')
-      .select('remove_role_ids')
+      .select('remove_role_ids,restore_on_loss')
       .eq('server_id', guild.id)
       .eq('trigger_role_id', trigger)
       .maybeSingle();
@@ -52,6 +52,8 @@ export class RoleActionService {
       if (error?.code === 10007) return result;
       throw error;
     }
+    if (!member.roles.cache.has(trigger))
+      return data.restore_on_loss ? this.restore(guild, user, member, trigger, result) : result;
     // An excluded trigger must not cascade removals before its own pending
     // action removes it.
     if (await this.blockedBy(member, trigger)) return result;
@@ -92,6 +94,40 @@ export class RoleActionService {
           .eq('user_id', user)
           .eq('role_id', id);
         if (saved.error) throw new Error('Could not record role action.');
+      } catch {
+        result.errors++;
+      }
+    }
+    return result;
+  }
+
+  /** Give back an opted-in action's roles after the member lost its trigger. */
+  private async restore(guild: Guild, user: string, member: GuildMember, trigger: string,
+    result: { checked: number; removed: number; restored: number; errors: number }) {
+    // A saved active assignment means the trigger is being granted or its
+    // Discord removal failed; restoring now would undo the action.
+    const held = await this.db.from('verifier_user_roles').select('role_id')
+      .eq('server_id', guild.id).eq('user_id', user).eq('role_id', trigger).eq('status', 'active').limit(1);
+    if (held.error || !Array.isArray(held.data)) throw new Error('Could not confirm role assignment.');
+    if (held.data.length) return result;
+    await guild.roles.fetch();
+    const live = await this.db.from('verifier_role_actions').select('remove_role_ids,restore_on_loss')
+      .eq('server_id', guild.id).eq('trigger_role_id', trigger).maybeSingle();
+    if (live.error) throw new Error('Could not confirm role action.');
+    for (const id of live.data?.restore_on_loss ? live.data.remove_role_ids : []) {
+      member = await guild.members.fetch({ user, force: true });
+      if (member.roles.cache.has(trigger) || member.roles.cache.has(id)) continue;
+      result.checked++;
+      try {
+        // Another held trigger still excludes this role.
+        if (await this.blockedBy(member, id)) continue;
+        const role = guild.roles.cache.get(id);
+        if (!role) continue; // Deleted roles cannot be restored.
+        if (!role.editable || role.managed || role.id === guild.id)
+          throw new Error('Role is not manageable.');
+        await member.roles.add(role, `Bouncer role action: lost ${trigger}`);
+        result.restored++;
+        await this.activityLog?.record(guild.id, user, 'role_added', 'background', id);
       } catch {
         result.errors++;
       }

@@ -600,7 +600,7 @@ export class AdminComponent implements OnInit, OnDestroy {
           remove_role_ids: [...action.remove_role_ids],
           version: action.updated_at,
         }
-      : { trigger_role_id: '', remove_role_ids: [], version: null };
+      : { trigger_role_id: '', remove_role_ids: [], restore_on_loss: false, version: null };
     this.roleActionEditor.existing = !!action;
     this.roleActionReview = false;
   }
@@ -614,6 +614,7 @@ export class AdminComponent implements OnInit, OnDestroy {
       await this.api(`/servers/${this.selected}/role-actions`, {
         trigger_role_id: draft.trigger_role_id,
         remove_role_ids: draft.remove_role_ids,
+        restore_on_loss: !!draft.restore_on_loss,
         version: draft.version,
         request_id: draft.request_id,
       });

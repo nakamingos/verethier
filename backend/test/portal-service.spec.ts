@@ -461,6 +461,27 @@ describe('Portal server boundaries', () => {
     ).rejects.toThrow('existing roles');
     expect(db.rpc).not.toHaveBeenCalled();
   });
+  it('passes the restore setting on save and leaves it untouched on delete', async () => {
+    jest.spyOn(service, 'access').mockResolvedValue(guild);
+    guild.members.me = { permissions: { has: () => true } };
+    const target = '444444444444444444';
+    guild.roles = {
+      fetch: jest.fn().mockResolvedValue(new Map([
+        [user, { id: user, editable: true }], [target, { id: target, editable: true }],
+      ])),
+    };
+    db.rpc = jest.fn().mockResolvedValue({ data: { id: 'a' }, error: null });
+    await service.roleAction(session, server, {
+      trigger_role_id: user, remove_role_ids: [target], restore_on_loss: true, request_id: 'id',
+    });
+    expect(db.rpc).toHaveBeenLastCalledWith('verifier_portal_role_action', expect.objectContaining({ p_restore: true }));
+    await service.roleAction(session, server, { trigger_role_id: user, remove_role_ids: [target], request_id: 'id2' });
+    expect(db.rpc).toHaveBeenLastCalledWith('verifier_portal_role_action', expect.objectContaining({ p_restore: null }));
+    await service.roleAction(session, server, {
+      trigger_role_id: user, remove_role_ids: null, restore_on_loss: true, request_id: 'id3',
+    });
+    expect(db.rpc).toHaveBeenLastCalledWith('verifier_portal_role_action', expect.objectContaining({ p_restore: null }));
+  });
   it('rejects channels from another guild', async () => {
     guild.members.fetch.mockResolvedValue({
       id: user,

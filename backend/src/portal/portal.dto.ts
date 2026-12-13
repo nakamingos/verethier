@@ -86,6 +86,7 @@ export class PortalRoleActionDto {
   @ArrayMaxSize(20)
   @Matches(/^\d{17,22}$/, { each: true })
   remove_role_ids?: string[] | null;
+  @IsOptional() @IsBoolean() restore_on_loss?: boolean | null;
   @IsOptional() @IsISO8601() version?: string | null;
   @IsUUID() request_id: string;
 }

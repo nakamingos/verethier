@@ -100,6 +100,7 @@ describe('Server role actions', () => {
     expect(await service.enforce(guild, 'user', 'trigger')).toEqual({
       checked: 1,
       removed: 1,
+      restored: 0,
       errors: 0,
     });
     expect(member.roles.remove).toHaveBeenCalledWith(
@@ -206,5 +207,70 @@ describe('Server role actions', () => {
       'assignment',
       'active',
     );
+  });
+});
+
+describe('Role action restore on loss', () => {
+  function setup({ restore = true, active = [] as any[], otherTriggers = [] as string[], held = ['other'] } = {}) {
+    const policy = { remove_role_ids: ['entry', 'gone'], restore_on_loss: restore };
+    const actions: any = {
+      select: jest.fn().mockReturnThis(),
+      eq: jest.fn().mockReturnThis(),
+      contains: jest.fn().mockImplementation(() =>
+        Promise.resolve({ data: otherTriggers.map((trigger_role_id) => ({ trigger_role_id })), error: null })),
+      maybeSingle: jest.fn().mockResolvedValue({ data: policy, error: null }),
+    };
+    const assignments: any = {
+      select: jest.fn().mockReturnThis(),
+      eq: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockResolvedValue({ data: active, error: null }),
+    };
+    const db: any = { from: jest.fn((table) => table === 'verifier_role_actions' ? actions : assignments) };
+    const member: any = { roles: { cache: new Map(held.map((id) => [id, {}])), add: jest.fn() } };
+    const guild: any = {
+      id: 'server',
+      members: { fetch: jest.fn().mockResolvedValue(member) },
+      roles: { fetch: jest.fn(), cache: new Map([['entry', { id: 'entry', editable: true }]]) },
+    };
+    const log = { record: jest.fn() };
+    member.guild = guild;
+    return { service: new RoleActionService(db, log as any), guild, member, assignments, log };
+  }
+
+  it('gives back the removed roles after the trigger is lost and skips deleted roles', async () => {
+    const { service, guild, member, assignments, log } = setup();
+    expect(await service.enforce(guild, 'user', 'trigger')).toEqual({ checked: 2, removed: 0, restored: 1, errors: 0 });
+    expect(member.roles.add).toHaveBeenCalledWith(guild.roles.cache.get('entry'), 'Bouncer role action: lost trigger');
+    expect(log.record).toHaveBeenCalledWith('server', 'user', 'role_added', 'background', 'entry');
+    expect(assignments.eq.mock.calls).toEqual([
+      ['server_id', 'server'], ['user_id', 'user'], ['role_id', 'trigger'], ['status', 'active'],
+    ]);
+  });
+
+  it('leaves roles alone when the action has not opted in', async () => {
+    const { service, guild, member } = setup({ restore: false });
+    expect((await service.enforce(guild, 'user', 'trigger')).checked).toBe(0);
+    expect(member.roles.add).not.toHaveBeenCalled();
+  });
+
+  it('waits while the trigger is still an active saved assignment', async () => {
+    const { service, guild, member } = setup({ active: [{ role_id: 'trigger' }] });
+    expect((await service.enforce(guild, 'user', 'trigger')).checked).toBe(0);
+    expect(member.roles.add).not.toHaveBeenCalled();
+  });
+
+  it('does not give back a role that another held trigger still excludes', async () => {
+    const { service, guild, member } = setup({ otherTriggers: ['other'] });
+    expect((await service.enforce(guild, 'user', 'trigger')).restored).toBe(0);
+    expect(member.roles.add).not.toHaveBeenCalled();
+  });
+
+  it('skips roles the member already has and counts failed restores as retryable errors', async () => {
+    const already = setup({ held: ['entry'] });
+    expect((await already.service.enforce(already.guild, 'user', 'trigger')).restored).toBe(0);
+    expect(already.member.roles.add).not.toHaveBeenCalled();
+    const failing = setup();
+    failing.member.roles.add.mockRejectedValue(new Error('Missing permissions'));
+    expect((await failing.service.enforce(failing.guild, 'user', 'trigger')).errors).toBe(1);
   });
 });
