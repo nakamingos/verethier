@@ -40,3 +40,5 @@ Balances come from the same confirmed Counterparty API v2 inventory as Bitcoin S
 Applied to production November 18, 2026, after a fresh private backup and a rehearsal of the exact guarded script (prerequisite version and fingerprints of the replaced functions and constraint). Production already allowed a NULL `min_items`. Read-only verification confirmed the ledger entry, column, constraint, functions, network mapping and service-role-only validator.
 
 Read-only live check (November 18, 2026): setup resolved PEPECASH (divisible, minimum 1000 → `100000000000` raw) and RAREPEPE, and the compiled checker read a public wallet's balances and issuer-scoped copies.
+
+Live member verification (December 12, 2026): an issuer-scoped rule (assets issued by a legacy `1…` address) granted its role through **Other wallet** with Freewallet signing.
