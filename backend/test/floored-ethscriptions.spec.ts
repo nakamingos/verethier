@@ -129,8 +129,11 @@ describe('Floored unfiltered inventory, catalog and traits', () => {
     expect(fetchMock.mock.calls[1][0]).toContain('offset=50');
   });
 
-  it('rejects malformed catalog rows', async () => {
-    fetchMock.mockResolvedValue(response({ data: [{ slug: '../x' }], pagination: { limit: 50, offset: 0, hasMore: false } }));
+  it('keeps capitals and punctuation, skips unusable slugs and rejects malformed rows', async () => {
+    fetchMock.mockResolvedValueOnce(response({ data: [{ slug: 'ETHSid', name: 'ETHid' }, { slug: "someone's-not-nfts.", name: 'Not NFTs' },
+      { slug: '../x' }, { slug: '..' }, { slug: 'a b' }, { slug: 7 }], pagination: { limit: 50, offset: 0, hasMore: false } }));
+    expect(await client.collections()).toEqual([{ slug: 'ETHSid', name: 'ETHid' }, { slug: "someone's-not-nfts.", name: 'Not NFTs' }]);
+    fetchMock.mockResolvedValueOnce(response({ data: ['x'], pagination: { limit: 50, offset: 0, hasMore: false } }));
     await expect(client.collections()).rejects.toThrow('invalid_collection');
   });
 

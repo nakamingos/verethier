@@ -9,7 +9,9 @@ const reads = new AsyncSemaphore(4);
 const PAGE_SIZE = 100;
 const MAX_PAGES = 100;
 const READ_BUDGET_MS = 20_000;
-const SLUG = /^[a-z0-9][a-z0-9._-]{0,99}$/;
+// Floored slugs can use capitals and punctuation (e.g. "ETHSid"); exclude only
+// characters that would change a URL path, and the "." / ".." path segments.
+const SLUG = /^(?!\.{1,2}$)[^\s/\\?#%]{1,100}$/u;
 const CATALOG_PAGE = 50;
 const CATALOG_MAX_PAGES = 40;
 const object = (value: unknown): value is Record<string, any> =>
@@ -114,7 +116,8 @@ export class FlooredEthscriptionsClient {
       if (!Array.isArray(body.data) || !object(pagination) || pagination.offset !== offset || typeof pagination.hasMore !== 'boolean')
         throw new FlooredReadError('invalid_pagination');
       for (const row of body.data) {
-        if (!object(row) || typeof row.slug !== 'string' || !SLUG.test(row.slug)) throw new FlooredReadError('invalid_collection');
+        if (!object(row)) throw new FlooredReadError('invalid_collection');
+        if (typeof row.slug !== 'string' || !SLUG.test(row.slug)) continue; // One unusable slug shouldn't drop the catalog.
         const name = typeof row.name === 'string' && row.name.trim() ? row.name.trim().slice(0, 100) : row.slug;
         result.set(row.slug, name);
       }
