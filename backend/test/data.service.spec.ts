@@ -411,6 +411,29 @@ describe('DataService', () => {
       expect(mockSupabase.from).toHaveBeenCalledTimes(1);
     });
 
+    it('lists collections in use first, then Mingo Mart, then the rest of Floored', async () => {
+      loadCatalog();
+      const range = jest.fn(async () => ({ data: [{ slug: 'comrades-otd' }, { slug: 'dysto-phunks' }, { slug: null }], error: null }));
+      const eq = jest.fn(() => ({ order: () => ({ range }) }));
+      const db: any = { from: jest.fn(() => ({ select: () => ({ eq }) })) };
+      const withRules = new DataService(db);
+      expect(await withRules.ethscriptionCatalog()).toEqual([
+        { slug: 'comrades-of-the-dead', name: 'Comrades of the Dead', marketplace: true, inUse: true },
+        { slug: 'dysto-phunks', name: 'Dysto Phunks', inUse: true },
+        { slug: 'letterpunks', name: 'Letterpunks', marketplace: true },
+      ]);
+      expect(eq).toHaveBeenCalledWith('asset_type', 'ethscription');
+      await withRules.ethscriptionCatalog();
+      expect(range).toHaveBeenCalledTimes(1); // Kept for five minutes.
+    });
+
+    it('keeps the catalog when rule collections cannot be read', async () => {
+      loadCatalog();
+      const db: any = { from: jest.fn(() => { throw new Error('down'); }) };
+      expect((await new DataService(db).ethscriptionCatalog()).map(entry => entry.slug))
+        .toEqual(['comrades-of-the-dead', 'letterpunks', 'dysto-phunks']);
+    });
+
     it('names rules saved under the older comrades-otd spelling', async () => {
       queueQuery({ data: [{ slug: 'comrades-of-the-dead', name: 'Comrades of the Dead', singleName: 'Comrade' }], error: null });
       expect(await service.getCollectionNames(['comrades-otd', 'comrades-of-the-dead'])).toEqual({

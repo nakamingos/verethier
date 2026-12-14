@@ -1,9 +1,13 @@
-/** A collection in the Ethscriptions catalog; `marketplace` marks Mingo Mart's. */
-export interface EthscriptionCatalogEntry { slug: string; name: string; marketplace?: boolean }
+/**
+ * A collection in the Ethscriptions catalog. `inUse` marks collections Bouncer rules
+ * use; `marketplace` marks Mingo Mart's.
+ */
+export interface EthscriptionCatalogEntry { slug: string; name: string; marketplace?: boolean; inUse?: boolean }
 
 /**
  * Up to 25 slug suggestions. Typed text matches the slug or the collection name;
- * prefix matches come first, and Mingo Mart collections lead within each group.
+ * prefix matches come first; within each group, collections in use lead, then
+ * Mingo Mart's, then the rest.
  * The saved value is always the slug.
  */
 export function ethscriptionSlugChoices(
@@ -20,10 +24,11 @@ export function ethscriptionSlugChoices(
     if (slug.includes(text) || name.includes(text) || (compact && (plain(slug).includes(compact) || plain(name).includes(compact)))) return 1;
     return -1;
   };
+  const tier = (entry: EthscriptionCatalogEntry) => (entry.inUse ? 0 : entry.marketplace ? 1 : 2);
   return catalog
     .map(entry => ({ entry, rank: score(entry) }))
     .filter(item => item.rank >= 0)
-    .sort((a, b) => a.rank - b.rank || Number(!a.entry.marketplace) - Number(!b.entry.marketplace) || a.entry.name.localeCompare(b.entry.name) || a.entry.slug.localeCompare(b.entry.slug))
+    .sort((a, b) => a.rank - b.rank || tier(a.entry) - tier(b.entry) || a.entry.name.localeCompare(b.entry.name) || a.entry.slug.localeCompare(b.entry.slug))
     .slice(0, 25)
     .map(({ entry }) => {
       const label = entry.name.toLowerCase() === entry.slug.toLowerCase() ? entry.slug : `${entry.name} · ${entry.slug}`;
