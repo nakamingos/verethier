@@ -1,7 +1,7 @@
 import { BouncerLogService } from '../src/services/bouncer-log.service';
 import { ServerSetupService } from '../src/services/server-setup.service';
 import { Test, TestingModule } from '@nestjs/testing';
-import { DiscordService } from '../src/services/discord.service';
+import { DiscordService, loginStep } from '../src/services/discord.service';
 import { DiscordMessageService } from '../src/services/discord-message.service';
 import { DiscordVerificationService } from '../src/services/discord-verification.service';
 import { DiscordCommandsService } from '../src/services/discord-commands.service';
@@ -61,7 +61,7 @@ jest.mock('discord.js', () => {
     Routes: {
       applicationCommands: jest.fn().mockReturnValue('applications/123/commands')
     },
-    Events: { ClientReady: 'ready' },
+    Events: { ClientReady: 'ready', Debug: 'debug' },
     GatewayIntentBits: { Guilds: 1 },
     MessageFlags: { Ephemeral: 64 }
   };
@@ -333,6 +333,43 @@ describe('DiscordService - Enhanced Tests', () => {
       readyCallback(mockClient);
       expect(mockDiscordVerificationService.initialize).not.toHaveBeenCalled();
       expect(service.isReady()).toBe(false);
+    });
+
+    it('logs the last gateway steps when startup times out', async () => {
+      jest.useFakeTimers();
+      (service as any).client = null;
+      let debug!: Function;
+      mockClient.on.mockImplementation((event, callback) => {
+        if (event === 'debug') debug = callback;
+      });
+      const errors = jest.spyOn(Logger, 'error').mockImplementation(() => undefined);
+      const rejected = expect(service.initializeBot()).rejects.toThrow('timed out after 60 seconds');
+      debug('[WS => Shard 0] Connecting to wss://gateway.discord.gg?v=10');
+      debug('[WS => Shard 0] Heartbeat acknowledged');
+      debug('[WS => Shard 0] Waiting for event hello for 60000ms');
+      await jest.advanceTimersByTimeAsync(CONSTANTS.DISCORD_INITIALIZATION_TIMEOUT);
+      await rejected;
+      const line = errors.mock.calls.map(call => String(call[0])).find(text => text.startsWith('Discord login steps'))!;
+      expect(line).toContain('Connecting to wss://gateway.discord.gg');
+      expect(line).toContain('Waiting for event hello');
+      expect(line).not.toContain('Heartbeat');
+    });
+
+    it('reports no gateway activity when login never starts', async () => {
+      jest.useFakeTimers();
+      (service as any).client = null;
+      mockClient.on.mockImplementation(() => undefined);
+      const errors = jest.spyOn(Logger, 'error').mockImplementation(() => undefined);
+      const rejected = expect(service.initializeBot()).rejects.toThrow('timed out');
+      await jest.advanceTimersByTimeAsync(CONSTANTS.DISCORD_INITIALIZATION_TIMEOUT);
+      await rejected;
+      expect(errors).toHaveBeenCalledWith('Discord login steps before failure: none (no gateway activity)');
+    });
+
+    it('keeps tokens and long IDs out of logged login steps', () => {
+      const token = `${'A'.repeat(24)}.${'B'.repeat(6)}.${'C'.repeat(27)}`;
+      expect(loginStep(`Provided token: ${token}\n\tSession ID: ${'d'.repeat(32)}`))
+        .toBe('Provided token: [token] Session ID: [redacted]');
     });
 
     it('cleans up a failed login and permits another initialization attempt', async () => {

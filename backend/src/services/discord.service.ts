@@ -48,6 +48,16 @@ const RULE_NETWORK_CHOICES = [...NFT_NETWORKS.map(({ name, value }) => ({ name, 
  * await discordService.initializeBot();
  * ```
  */
+/** One discord.js debug line, single-line and short, with tokens and long IDs removed. */
+export function loginStep(message: string): string {
+  return message
+    .replace(/[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{20,}/g, '[token]')
+    .replace(/\b[A-Za-z0-9_-]{32,}\b/g, '[redacted]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 160);
+}
+
 @Injectable()
 export class DiscordService implements OnModuleInit, OnModuleDestroy {
 
@@ -189,10 +199,22 @@ export class DiscordService implements OnModuleInit, OnModuleDestroy {
 
     this.initializing = new Promise<void>((resolve, reject) => {
       let settled = false;
+      // The last gateway steps, logged only when startup fails.
+      const startedAt = Date.now();
+      const trail: string[] = [];
+      const onDebug = (message: string) => {
+        if (/heartbeat/i.test(message)) return;
+        trail.push(`+${((Date.now() - startedAt) / 1000).toFixed(1)}s ${loginStep(message)}`);
+        if (trail.length > 12) trail.shift();
+      };
+      const stopTrail = () => { client.off?.(Events.Debug, onDebug); };
+      client.on(Events.Debug, onDebug);
       const fail = (error: Error) => {
         if (settled) return;
         settled = true;
         clearTimeout(timeout);
+        stopTrail();
+        Logger.error(`Discord login steps before failure: ${trail.length ? trail.join(' | ') : 'none (no gateway activity)'}`);
         this.client = null;
         this.isInitialized = false;
         void client.destroy().catch(cleanupError => Logger.warn('Could not close failed Discord connection:', cleanupError.message));
@@ -214,6 +236,8 @@ export class DiscordService implements OnModuleInit, OnModuleDestroy {
           this.discordCommandsSvc.initialize(client);
           settled = true;
           clearTimeout(timeout);
+          stopTrail();
+          Logger.log(`Discord gateway ready in ${((Date.now() - startedAt) / 1000).toFixed(1)}s`);
           Logger.debug('Discord bot initialized.', readyClient.user.tag);
           resolve();
         } catch (error) {
