@@ -462,15 +462,16 @@ describe('DiscordService - Enhanced Tests', () => {
       expect(ethscriptions.options.find(option => option.name === 'slug').autocomplete).toBe(true);
     });
 
-    it('offers only text and announcement channels for every rule command', async () => {
+    it('uses a Bouncer-filled channel field for every rule command and the verification command', async () => {
       await service.registerSlashCommands();
       const command = mockRest.put.mock.calls.at(-1)[1].body.find(command => command.name === 'setup').toJSON();
       const actual = jest.requireActual('discord.js');
-      const rules = command.options.filter(option => option.name.startsWith('add-') && option.name.endsWith('-rule'));
-      expect(rules.length).toBeGreaterThanOrEqual(6);
-      for (const rule of rules)
-        expect(rule.options.find(option => option.name === 'channel').channel_types)
-          .toEqual([actual.ChannelType.GuildText, actual.ChannelType.GuildAnnouncement]);
+      const subcommands = command.options.filter(option => /^add-.*-rule$/.test(option.name) || option.name === 'verification');
+      expect(subcommands.length).toBe(7);
+      for (const subcommand of subcommands)
+        expect(subcommand.options.find(option => option.name === 'channel')).toMatchObject({
+          type: actual.ApplicationCommandOptionType.String, required: true, autocomplete: true,
+        });
     });
 
     it('registers one verification command with required channel/action and Administrator permissions', async () => {
@@ -481,7 +482,7 @@ describe('DiscordService - Enhanced Tests', () => {
       expect(command.options.some(option => ['recover-verification', 'refresh-verification'].includes(option.name))).toBe(false);
       const verification = command.options.find(option => option.name === 'verification');
       expect(verification.options).toEqual([
-        expect.objectContaining({ name: 'channel', required: true, channel_types: [actual.ChannelType.GuildText] }),
+        expect.objectContaining({ name: 'channel', required: true, autocomplete: true, type: actual.ApplicationCommandOptionType.String }),
         expect.objectContaining({ name: 'action', required: true, type: actual.ApplicationCommandOptionType.String, choices: [
           { name: 'Refresh existing', value: 'refresh' },
           { name: 'Create new', value: 'new' },
@@ -1248,6 +1249,43 @@ describe('DiscordService - Enhanced Tests', () => {
       } finally {
         handlerSpy.mockRestore();
       }
+    });
+
+    it.each([
+      ['add-ethscription-rule', [0, 5]],
+      ['add-counterparty-rule', [0, 5]],
+      ['verification', [0]],
+    ] as const)('routes %s channel autocomplete with its allowed channel types', async (command, types) => {
+      let interactionCallback!: Function;
+      mockClient.on.mockImplementation((event, callback) => {
+        if (event === 'interactionCreate') interactionCallback = callback;
+      });
+      await service.createSlashCommands();
+      const interaction = {
+        isAutocomplete: () => true, commandName: 'setup',
+        options: { getSubcommand: () => command, getFocused: () => ({ name: 'channel' }) },
+      };
+      const spy = jest.spyOn(service, 'handleChannelAutocomplete').mockResolvedValue();
+      try {
+        await interactionCallback(interaction);
+        expect(spy).toHaveBeenCalledWith(interaction, types);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('suggests channels with Bouncer rules first', async () => {
+      (service as any).isInitialized = true;
+      const guild: any = { id: 'guild', channels: { cache: new Map() } };
+      for (const [id, name] of [['111111111111111111', 'general'], ['222222222222222222', 'holders-check']])
+        guild.channels.cache.set(id, { id, name, type: 0, guild, position: 0 });
+      (service as any).dbSvc.getRoleMappings = jest.fn().mockResolvedValue([{ channel_id: '222222222222222222' }]);
+      const interaction: any = { guild, options: { getFocused: () => '' }, respond: jest.fn(), responded: false };
+      await service.handleChannelAutocomplete(interaction, [0]);
+      expect(interaction.respond).toHaveBeenCalledWith([
+        { name: '#holders-check', value: '222222222222222222' },
+        { name: '#general', value: '111111111111111111' },
+      ]);
     });
 
     it('should handle interaction create events for autocomplete', async () => {

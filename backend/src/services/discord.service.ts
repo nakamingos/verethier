@@ -2,6 +2,7 @@ import { VERIFICATION_REQUEST_UNAVAILABLE } from '@/utils/verification-request-e
 import { BouncerLogService } from './bouncer-log.service';
 import { normalizeCollectionSlug, normalizeCriteriaOption } from '@/utils/collection-input.util';
 import { resolveEthscriptionSlug } from './discord-commands/utils/rule-validation.util';
+import { channelChoices, RULE_CHANNEL_TYPES } from './discord-commands/utils/channel-option.util';
 import { Inject, Injectable, Logger, forwardRef, Optional, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { MemberRecheckService, RECHECK_BUTTON, RECHECK_SELECT } from './member-recheck.service';
 import { ActionRowBuilder, ButtonBuilder, ButtonInteraction, ButtonStyle, CacheType, ChannelType, ChatInputCommandInteraction, Client, EmbedBuilder, Events, GatewayIntentBits, GuildTextBasedChannel, InteractionResponse, MessageFlags, PermissionFlagsBits, REST, Routes, SlashCommandBuilder, AutocompleteInteraction } from 'discord.js';
@@ -270,6 +271,10 @@ export class DiscordService implements OnModuleInit, OnModuleDestroy {
         const subcommand = interaction.options.getSubcommand();
         if (subcommand === 'edit-rule') {
           await this.discordCommandsSvc.handleEditRuleAutocomplete(interaction);
+          return;
+        }
+        if (interaction.options.getFocused(true).name === 'channel') {
+          await this.handleChannelAutocomplete(interaction, subcommand === 'verification' ? [ChannelType.GuildText] : RULE_CHANNEL_TYPES);
           return;
         }
         const assetType = ruleCommandAssetType(subcommand);
@@ -582,13 +587,13 @@ export class DiscordService implements OnModuleInit, OnModuleDestroy {
         .setDMPermission(false)
         .setDefaultMemberPermissions(PermissionFlagsBits.Administrator) // 🔒 ADMIN ONLY
         .addSubcommand(sc => sc.setName('add-stamps-rule').setDescription('Add a Bitcoin Stamps ownership rule')
-          .addChannelOption(o=>o.setName('channel').setDescription('Verification channel').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true))
+          .addStringOption(o => o.setName('channel').setDescription('Verification channel').setRequired(true).setAutocomplete(true))
           .addStringOption(o=>o.setName('role').setDescription('Role name or existing role ID').setRequired(true).setAutocomplete(true))
           .addStringOption(o=>o.setName('creator_address').setDescription('Original stamp creator Bitcoin address'))
           .addStringOption(o=>o.setName('stamp_ids').setDescription('Stamp numbers, comma-separated (up to 100)').setMaxLength(1700))
           .addIntegerOption(o=>o.setName('min_items').setDescription('Minimum owned copies').setMinValue(1)))
         .addSubcommand(sc => sc.setName('add-counterparty-rule').setDescription('Add a Counterparty asset rule (Bitcoin)')
-          .addChannelOption(o=>o.setName('channel').setDescription('Verification channel').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true))
+          .addStringOption(o => o.setName('channel').setDescription('Verification channel').setRequired(true).setAutocomplete(true))
           .addStringOption(o=>o.setName('role').setDescription('Role name or existing role ID').setRequired(true).setAutocomplete(true))
           .addStringOption(o=>o.setName('asset').setDescription('One asset, with min_balance, e.g. PEPECASH').setMaxLength(270))
           .addStringOption(o=>o.setName('assets').setDescription('Or: asset names, comma-separated (up to 100), counted with min_items').setMaxLength(4000))
@@ -599,7 +604,7 @@ export class DiscordService implements OnModuleInit, OnModuleDestroy {
         .addSubcommand(sc =>
           sc.setName('add-token-rule')
             .setDescription('Add a token balance verification rule (ERC-20 or Solana)')
-            .addChannelOption(option => option.setName('channel').setDescription('Channel').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true))
+            .addStringOption(option => option.setName('channel').setDescription('Channel').setRequired(true).setAutocomplete(true))
             .addStringOption(option => option.setName('role').setDescription('Select existing role or type new role name to create').setRequired(true).setAutocomplete(true))
             .addStringOption(option => option.setName('contract_address').setDescription('Token contract address, or the token mint address on Solana').setMaxLength(44).setRequired(true))
             .addStringOption(option => option.setName('min_balance').setDescription('Minimum token amount, e.g. 1000 or 0.5').setMaxLength(360).setRequired(true))
@@ -608,7 +613,7 @@ export class DiscordService implements OnModuleInit, OnModuleDestroy {
         .addSubcommand(sc =>
           sc.setName('add-nft-rule')
             .setDescription('Add an NFT collection or token verification rule (EVM or Solana)')
-            .addChannelOption(option => option.setName('channel').setDescription('Channel').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true))
+            .addStringOption(option => option.setName('channel').setDescription('Channel').setRequired(true).setAutocomplete(true))
             .addStringOption(option => option.setName('role').setDescription('Select existing role or type new role name to create').setRequired(true).setAutocomplete(true))
             .addStringOption(option => option.setName('network').setDescription('NFT network (default: Ethereum)').addChoices(...RULE_NETWORK_CHOICES))
             .addStringOption(option => option.setName('contract_address').setDescription('NFT contract address (Ethereum, Base, Robinhood)'))
@@ -624,7 +629,7 @@ export class DiscordService implements OnModuleInit, OnModuleDestroy {
         .addSubcommand(sc =>
           sc.setName('add-ordinals-rule')
             .setDescription('Add a Bitcoin Ordinals collection, ID, or number verification rule')
-            .addChannelOption(option => option.setName('channel').setDescription('Channel').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true))
+            .addStringOption(option => option.setName('channel').setDescription('Channel').setRequired(true).setAutocomplete(true))
             .addStringOption(option => option.setName('role').setDescription('Select existing role or type new role name to create').setRequired(true).setAutocomplete(true))
             .addStringOption(option => option.setName('slug').setDescription('Collection slug; optional with ID or number selections to check through ord.net').setAutocomplete(true))
             .addStringOption(option => option.setName('inscription_ids').setDescription('Full inscription ID or comma-separated IDs; leave slug empty').setMaxLength(6000))
@@ -637,7 +642,7 @@ export class DiscordService implements OnModuleInit, OnModuleDestroy {
         .addSubcommand(sc =>
           sc.setName('add-ethscription-rule')
             .setDescription('Add an Ethscriptions collection, ID, or number verification rule')
-            .addChannelOption(option => option.setName('channel').setDescription('Channel').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true))
+            .addStringOption(option => option.setName('channel').setDescription('Channel').setRequired(true).setAutocomplete(true))
             .addStringOption(option => option.setName('role').setDescription('Select existing role or type new role name to create').setRequired(true).setAutocomplete(true))
             .addStringOption(option => option.setName('slug').setDescription('One collection slug (default: ALL); leave empty for specific IDs or numbers').setAutocomplete(true))
             .addStringOption(option => option.setName('inscription_ids').setDescription('Full 0x transaction hash or comma-separated hashes; leave slug empty').setMaxLength(6000))
@@ -671,7 +676,7 @@ export class DiscordService implements OnModuleInit, OnModuleDestroy {
         .addSubcommand(sc =>
           sc.setName('verification')
             .setDescription('Refresh, create, or recover the channel\'s verification message')
-            .addChannelOption(option => option.setName('channel').setDescription('Verification channel').addChannelTypes(ChannelType.GuildText).setRequired(true))
+            .addStringOption(option => option.setName('channel').setDescription('Verification channel').setRequired(true).setAutocomplete(true))
             .addStringOption(option => option.setName('action').setDescription('What to do with the verification message').setRequired(true).addChoices(
               { name: 'Refresh existing', value: 'refresh' },
               { name: 'Create new', value: 'new' },
@@ -860,6 +865,25 @@ export class DiscordService implements OnModuleInit, OnModuleDestroy {
     } catch (error) {
       Logger.error('Error in handleRoleAutocomplete:', error);
       // Use safeRespond for graceful error handling
+      await this.safeRespond(interaction, []);
+    }
+  }
+
+  /** Channel suggestions for /setup: channels with Bouncer rules first, up to 25. */
+  async handleChannelAutocomplete(interaction: AutocompleteInteraction, types: readonly ChannelType[]): Promise<void> {
+    try {
+      if (!this.isInitialized || !interaction.guild) {
+        await this.safeRespond(interaction, []);
+        return;
+      }
+      const rules = await Promise.race([
+        this.dbSvc.getRoleMappings(interaction.guild.id).catch(() => []),
+        this.timeoutPromise<any[]>(1500, []),
+      ]);
+      const ruleChannels = new Set<string>((rules || []).map((rule: any) => rule.channel_id).filter(Boolean));
+      await this.safeRespond(interaction, channelChoices(interaction.guild, String(interaction.options.getFocused() || ''), ruleChannels, types));
+    } catch (error) {
+      Logger.error('Error in handleChannelAutocomplete:', error);
       await this.safeRespond(interaction, []);
     }
   }

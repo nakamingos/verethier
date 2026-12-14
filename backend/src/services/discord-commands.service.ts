@@ -436,35 +436,6 @@ export class DiscordCommandsService {
   }
 
   /**
-   * Validates basic input parameters for rule creation.
-   * @returns Input parameters if valid, null if validation failed (error already sent to user)
-   */
-  private async validateInputParams(interaction: ChatInputCommandInteraction): Promise<{
-    channel: TextChannel;
-    roleName: string;
-    slug: string;
-    attributeKey: string;
-    attributeValue: string;
-    minItems: number;
-  } | null> {
-    const channel = interaction.options.getChannel('channel') as TextChannel;
-    const roleName = interaction.options.getString('role');
-    const slug = interaction.options.getString('slug') || 'ALL';
-    const attributeKey = interaction.options.getString('attribute_key') || 'ALL';
-    const attributeValue = interaction.options.getString('attribute_value') || 'ALL';
-    const minItems = interaction.options.getInteger('min_items') || 1;
-
-    if (!channel || !roleName) {
-      await interaction.editReply({
-        content: AdminFeedback.simple('Channel and role are required.', true)
-      });
-      return null;
-    }
-
-    return { channel, roleName, slug, attributeKey, attributeValue, minItems };
-  }
-
-  /**
    * Checks for duplicate rules and handles them appropriately
    * @returns true if no duplicates found, false if duplicate found (error already sent to user)
    */

@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { resolveChannelOption } from '../utils/channel-option.util';
 import { ChannelType, ChatInputCommandInteraction, GuildTextBasedChannel, MessageFlags } from 'discord.js';
 import { DbService } from '../../db.service';
 import { DiscordMessageService } from '../../discord-message.service';
@@ -25,13 +26,14 @@ export class VerificationMessageHandler {
         return;
       }
 
-      const channel = interaction.options.getChannel('channel') as GuildTextBasedChannel | null;
-      if (!interaction.guild || !channel || channel.type !== ChannelType.GuildText || channel.guild.id !== interaction.guild.id) {
+      const resolved = await resolveChannelOption(interaction, [ChannelType.GuildText]);
+      if (!interaction.guild || 'error' in resolved) {
         await interaction.editReply({
-          content: AdminFeedback.simple('Please specify a valid text channel in this server.', true)
+          content: AdminFeedback.simple('error' in resolved ? resolved.error : 'Choose a channel from the list.', true)
         });
         return;
       }
+      const channel = resolved.channel as GuildTextBasedChannel;
 
       const rules = await this.dbSvc.getRulesByChannel(interaction.guild.id, channel.id);
       if (rules.length === 0) {
