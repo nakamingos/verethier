@@ -1,9 +1,13 @@
+/** A collection in the Ethscriptions catalog; `marketplace` marks Mingo Mart's. */
+export interface EthscriptionCatalogEntry { slug: string; name: string; marketplace?: boolean }
+
 /**
  * Up to 25 slug suggestions. Typed text matches the slug or the collection name;
- * prefix matches come first. The saved value is always the slug.
+ * prefix matches come first, and Mingo Mart collections lead within each group.
+ * The saved value is always the slug.
  */
 export function ethscriptionSlugChoices(
-  catalog: readonly { slug: string; name: string }[],
+  catalog: readonly EthscriptionCatalogEntry[],
   query: string,
 ): { name: string; value: string }[] {
   const text = query.trim().toLowerCase();
@@ -19,7 +23,7 @@ export function ethscriptionSlugChoices(
   return catalog
     .map(entry => ({ entry, rank: score(entry) }))
     .filter(item => item.rank >= 0)
-    .sort((a, b) => a.rank - b.rank || a.entry.name.localeCompare(b.entry.name) || a.entry.slug.localeCompare(b.entry.slug))
+    .sort((a, b) => a.rank - b.rank || Number(!a.entry.marketplace) - Number(!b.entry.marketplace) || a.entry.name.localeCompare(b.entry.name) || a.entry.slug.localeCompare(b.entry.slug))
     .slice(0, 25)
     .map(({ entry }) => {
       const label = entry.name.toLowerCase() === entry.slug.toLowerCase() ? entry.slug : `${entry.name} · ${entry.slug}`;

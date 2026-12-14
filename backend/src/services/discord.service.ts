@@ -3,7 +3,7 @@ import { BouncerLogService } from './bouncer-log.service';
 import { normalizeCollectionSlug, normalizeCriteriaOption } from '@/utils/collection-input.util';
 import { resolveEthscriptionSlug } from './discord-commands/utils/rule-validation.util';
 import { channelChoices, RULE_CHANNEL_TYPES } from './discord-commands/utils/channel-option.util';
-import { ethscriptionSlugChoices } from './discord-commands/utils/ethscription-slug-choices.util';
+import { ethscriptionSlugChoices, type EthscriptionCatalogEntry } from './discord-commands/utils/ethscription-slug-choices.util';
 import { Inject, Injectable, Logger, forwardRef, Optional, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { MemberRecheckService, RECHECK_BUTTON, RECHECK_SELECT } from './member-recheck.service';
 import { ActionRowBuilder, ButtonBuilder, ButtonInteraction, ButtonStyle, CacheType, ChannelType, ChatInputCommandInteraction, Client, EmbedBuilder, Events, GatewayIntentBits, GuildTextBasedChannel, InteractionResponse, MessageFlags, PermissionFlagsBits, REST, Routes, SlashCommandBuilder, AutocompleteInteraction } from 'discord.js';
@@ -910,7 +910,7 @@ export class DiscordService implements OnModuleInit, OnModuleDestroy {
       // Floored's and the marketplace's collections, served from memory once loaded.
       const catalog = await Promise.race([
         this.dataSvc.ethscriptionCatalog(),
-        this.timeoutPromise<{ slug: string; name: string }[]>(2000, [])
+        this.timeoutPromise<EthscriptionCatalogEntry[]>(2000, [])
       ]);
       await this.safeRespond(interaction, ethscriptionSlugChoices(catalog, focusedValue));
     } catch (error) {
