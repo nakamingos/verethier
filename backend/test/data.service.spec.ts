@@ -400,14 +400,14 @@ describe('DataService', () => {
       queueQuery({ data: [{ slug: 'comrades-of-the-dead', name: 'Comrades of the Dead' }, { slug: 'letterpunks', name: 'Letterpunks' }], error: null });
     }
 
-    it('merges Floored and marketplace collections under one slug each', async () => {
+    it('merges Floored and marketplace collections under one slug each, Mingo Mart first', async () => {
       loadCatalog();
       expect(await service.ethscriptionCatalog()).toEqual([
-        { slug: 'comrades-of-the-dead', name: 'Comrades of the Dead' },
+        { slug: 'comrades-of-the-dead', name: 'Comrades of the Dead', marketplace: true },
+        { slug: 'letterpunks', name: 'Letterpunks', marketplace: true },
         { slug: 'dysto-phunks', name: 'Dysto Phunks' },
-        { slug: 'letterpunks', name: 'Letterpunks' },
       ]);
-      expect(await service.getCatalogSlugs()).toEqual(['all-collections', 'comrades-of-the-dead', 'dysto-phunks', 'letterpunks']);
+      expect(await service.getCatalogSlugs()).toEqual(['all-collections', 'comrades-of-the-dead', 'letterpunks', 'dysto-phunks']);
       expect(mockSupabase.from).toHaveBeenCalledTimes(1);
     });
 

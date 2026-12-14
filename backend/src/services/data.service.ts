@@ -1,4 +1,5 @@
 import { ethscriptionCatalogSlug } from '@/utils/collection-input.util';
+import type { EthscriptionCatalogEntry } from '@/services/discord-commands/utils/ethscription-slug-choices.util';
 import { FlooredEthscriptionsClient, FlooredReadError } from '@/services/floored-ethscriptions.client';
 import { AsyncSemaphore } from '@/utils/async-semaphore.util';
 import { EthscriptionDataUnavailableError } from '@/utils/ethscription-data-error.util';
@@ -109,7 +110,7 @@ export class DataService {
    * the marketplace's, under the slug Bouncer saves. Loaded in the background and
    * kept for six hours; a failed source keeps its last good list and retries sooner.
    */
-  async ethscriptionCatalog(): Promise<{ slug: string; name: string }[]> {
+  async ethscriptionCatalog(): Promise<EthscriptionCatalogEntry[]> {
     if (this.catalog && this.catalog.expires > Date.now()) return this.catalog.entries;
     if (!this.catalogLoad) {
       this.catalogLoad = this.loadCatalog().finally(() => { this.catalogLoad = undefined; });
@@ -124,11 +125,11 @@ export class DataService {
     return ['all-collections', ...(await this.ethscriptionCatalog()).map(entry => entry.slug)];
   }
 
-  private catalog?: { entries: { slug: string; name: string }[]; marketplace: Set<string>; expires: number };
-  private catalogLoad?: Promise<{ slug: string; name: string }[]>;
+  private catalog?: { entries: EthscriptionCatalogEntry[]; marketplace: Set<string>; expires: number };
+  private catalogLoad?: Promise<EthscriptionCatalogEntry[]>;
   private catalogSources: { floored?: { slug: string; name: string }[]; marketplace?: { slug: string; name: string }[] } = {};
 
-  private async loadCatalog(): Promise<{ slug: string; name: string }[]> {
+  private async loadCatalog(): Promise<EthscriptionCatalogEntry[]> {
     const [floored, marketplace] = await Promise.allSettled([
       this.floored.configured ? this.floored.collections() : Promise.resolve([]),
       this.marketplaceCollections(),
@@ -142,11 +143,15 @@ export class DataService {
     const names = new Map<string, string>();
     for (const entry of [...(fromFloored || []), ...(fromMarketplace || [])])
       names.set(ethscriptionCatalogSlug(entry.slug), names.get(ethscriptionCatalogSlug(entry.slug)) || entry.name);
-    const entries = [...names].map(([slug, name]) => ({ slug, name })).sort((a, b) => a.slug.localeCompare(b.slug));
+    const inMarketplace = new Set((fromMarketplace || []).map(entry => ethscriptionCatalogSlug(entry.slug)));
+    // Mingo Mart collections come first, then the rest of Floored's catalog.
+    const entries: EthscriptionCatalogEntry[] = [...names]
+      .map(([slug, name]) => (inMarketplace.has(slug) ? { slug, name, marketplace: true } : { slug, name }))
+      .sort((a, b) => Number(!a.marketplace) - Number(!b.marketplace) || a.slug.localeCompare(b.slug));
     const complete = floored.status === 'fulfilled' && marketplace.status === 'fulfilled';
     this.catalog = {
       entries,
-      marketplace: new Set((fromMarketplace || []).map(entry => ethscriptionCatalogSlug(entry.slug))),
+      marketplace: inMarketplace,
       expires: Date.now() + (complete ? 6 * 3600_000 : 10 * 60_000),
     };
     return entries;
