@@ -121,7 +121,8 @@ const mockVerificationService = {
 };
 
 const mockDataService = {
-  getAllSlugs: jest.fn().mockResolvedValue(['crypto-punks', 'bored-apes', 'mutant-apes']),
+  getCatalogSlugs: jest.fn().mockResolvedValue(['crypto-punks', 'bored-apes', 'mutant-apes']),
+  ethscriptionCatalog: jest.fn().mockResolvedValue([]),
   getAttributeValues: jest.fn().mockResolvedValue([]),
   getAllAttributeValues: jest.fn().mockResolvedValue([]),
 };
@@ -832,7 +833,7 @@ describe('DiscordService - Enhanced Tests', () => {
       await service.handleNftAttributeAutocomplete(input);
       expect(mockNftMetadataService.suggestions).toHaveBeenCalledWith({ chain_id: 4663, contract_address: contract }, undefined);
       expect(input.respond).toHaveBeenCalledWith([{ name: 'Color', value: 'Color' }, { name: 'Hat', value: 'Hat' }]);
-      expect(mockDataService.getAllSlugs).not.toHaveBeenCalled();
+      expect(mockDataService.getCatalogSlugs).not.toHaveBeenCalled();
     });
     it('suggests values for a selected key and preserves manually typed values', async () => {
       mockNftMetadataService.suggestions.mockResolvedValue(['Red', 'Blue']);
@@ -872,18 +873,21 @@ describe('DiscordService - Enhanced Tests', () => {
     });
     it('normalizes Ethscription searches and resolves the canonical slug for trait suggestions', async () => {
       (service as any).isInitialized = true;
-      const previous = await mockDataService.getAllSlugs();
-      mockDataService.getAllSlugs.mockResolvedValue(['Pizza-Comrades']);
+      const previous = await mockDataService.getCatalogSlugs();
+      mockDataService.getCatalogSlugs.mockResolvedValue(['Pizza-Comrades']);
+      mockDataService.ethscriptionCatalog = jest.fn().mockResolvedValue([
+        { slug: 'Pizza-Comrades', name: 'Pizza Comrades' }, { slug: 'call-data-comrades', name: 'Call Data Comrades' },
+      ]);
       try {
         const interaction = {options: {getFocused: () => ' PIZZA   COMRADES ', getString: () => ' PIZZA   COMRADES '}, respond: jest.fn()};
         await service.handleSlugAutocomplete(interaction as any);
-        expect(interaction.respond).toHaveBeenCalledWith([{name: 'Pizza-Comrades', value: 'Pizza-Comrades'}]);
+        expect(interaction.respond).toHaveBeenCalledWith([{name: 'Pizza Comrades · Pizza-Comrades', value: 'Pizza-Comrades'}]);
         mockCacheService.getAttributeKeys.mockResolvedValue(['EyeColor']);
         interaction.options.getFocused = () => '';
         await service.handleAttributeKeyAutocomplete(interaction as any);
         expect(mockCacheService.getAttributeKeys).toHaveBeenCalledWith('Pizza-Comrades', mockDataService);
         expect(interaction.respond).toHaveBeenLastCalledWith([{name: 'EyeColor', value: 'EyeColor'}]);
-      } finally {mockDataService.getAllSlugs.mockResolvedValue(previous);}
+      } finally {mockDataService.getCatalogSlugs.mockResolvedValue(previous);}
     });
   });
 

@@ -120,12 +120,21 @@ export class AssetOwnershipService {
         throw error;
       }
     }
-    const count = await this.dataSvc.checkAssetOwnershipWithCriteria(
-      [...new Set(evmAddresses.map(address => address.toLowerCase()))],
-      rule.slug || 'ALL', rule.attribute_key || 'ALL', rule.attribute_value || 'ALL', 1,
-      context,
-    );
-    return BigInt(count);
+    try {
+      const count = await this.dataSvc.checkAssetOwnershipWithCriteria(
+        [...new Set(evmAddresses.map(address => address.toLowerCase()))],
+        rule.slug || 'ALL', rule.attribute_key || 'ALL', rule.attribute_value || 'ALL', 1,
+        context,
+      );
+      return BigInt(count);
+    } catch (error) {
+      // A partial count (an ALL rule after a Floored failure) can still prove a pass.
+      if (error instanceof IncompleteEthscriptionTraitsError && !context?.freshExport) {
+        const known = BigInt(error.matchingAssets.size);
+        if (known >= BigInt(rule.min_items || 1)) return known;
+      }
+      throw error;
+    }
   }
 }
 

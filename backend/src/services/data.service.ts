@@ -1,4 +1,4 @@
-import { ethscriptionCatalogSlug } from '@/utils/collection-input.util';
+import { ethscriptionCatalogSlug, savedEthscriptionSlug } from '@/utils/collection-input.util';
 import { FlooredEthscriptionsClient, FlooredReadError } from '@/services/floored-ethscriptions.client';
 import { AsyncSemaphore } from '@/utils/async-semaphore.util';
 import { EthscriptionDataUnavailableError } from '@/utils/ethscription-data-error.util';
@@ -12,7 +12,7 @@ import { CONSTANTS } from '@/constants';
 import type { NftCheckContext } from './nft-ownership.service';
 import type { EthscriptionAsset } from '@/models/ethscription-ownership.interface';
 import { normalizeTraitFilter, TraitFilter } from '@/utils/trait-filter.util';
-import { IncompleteEthscriptionTraitsError, matchEthscriptionTraits } from '@/utils/ethscription-traits.util';
+import { IncompleteEthscriptionInventoryError, IncompleteEthscriptionTraitsError, matchEthscriptionTraits } from '@/utils/ethscription-traits.util';
 
 // Validate environment on service load
 EnvironmentConfig.validate();
@@ -44,6 +44,9 @@ async function retryStatementTimeout<T extends { error: any }>(run: () => Promis
  * - Support slug-based and attribute-based filtering
  * - Handle marketplace escrow scenarios
  */
+/** Inventories that fell back to the marketplace after Floored failed for an ALL rule. */
+const partialInventories = new WeakSet<EthscriptionAsset[]>();
+
 @Injectable()
 export class DataService {
   private readonly logger = new Logger(DataService.name);
@@ -101,6 +104,88 @@ export class DataService {
     return ['all-collections', ...uniqueSlugs];
   }
 
+  /**
+   * Collections members can choose for Ethscriptions rules: Floored's catalog plus
+   * the marketplace's, under the slug Bouncer saves. Loaded in the background and
+   * kept for six hours; a failed source keeps its last good list and retries sooner.
+   */
+  async ethscriptionCatalog(): Promise<{ slug: string; name: string }[]> {
+    if (this.catalog && this.catalog.expires > Date.now()) return this.catalog.entries;
+    if (!this.catalogLoad) {
+      this.catalogLoad = this.loadCatalog().finally(() => { this.catalogLoad = undefined; });
+      this.catalogLoad.catch(() => undefined); // A background refresh failure is logged in loadCatalog.
+    }
+    if (this.catalog) return this.catalog.entries; // Serve the previous list while refreshing.
+    return this.catalogLoad;
+  }
+
+  /** Slugs accepted for Ethscriptions rules, including the ALL choice. */
+  async getCatalogSlugs(): Promise<string[]> {
+    return ['all-collections', ...(await this.ethscriptionCatalog()).map(entry => entry.slug)];
+  }
+
+  private catalog?: { entries: { slug: string; name: string }[]; marketplace: Set<string>; expires: number };
+  private catalogLoad?: Promise<{ slug: string; name: string }[]>;
+  private catalogSources: { floored?: { slug: string; name: string }[]; marketplace?: { slug: string; name: string }[] } = {};
+
+  private async loadCatalog(): Promise<{ slug: string; name: string }[]> {
+    const [floored, marketplace] = await Promise.allSettled([
+      this.floored.configured ? this.floored.collections() : Promise.resolve([]),
+      this.marketplaceCollections(),
+    ]);
+    if (floored.status === 'fulfilled') this.catalogSources.floored = floored.value;
+    else this.logger.warn(`Ethscriptions catalog: Floored unavailable; reason=${floored.reason instanceof FlooredReadError ? floored.reason.message : 'request_failed'}`);
+    if (marketplace.status === 'fulfilled') this.catalogSources.marketplace = marketplace.value;
+    else this.logger.warn('Ethscriptions catalog: marketplace collections unavailable');
+    const { floored: fromFloored, marketplace: fromMarketplace } = this.catalogSources;
+    if (!fromFloored && !fromMarketplace) throw new Error('Ethscriptions collections could not be read.');
+    const names = new Map<string, string>();
+    for (const entry of [...(fromFloored || []), ...(fromMarketplace || [])])
+      names.set(savedEthscriptionSlug(entry.slug), names.get(savedEthscriptionSlug(entry.slug)) || entry.name);
+    const entries = [...names].map(([slug, name]) => ({ slug, name })).sort((a, b) => a.slug.localeCompare(b.slug));
+    const complete = floored.status === 'fulfilled' && marketplace.status === 'fulfilled';
+    this.catalog = {
+      entries,
+      marketplace: new Set((fromMarketplace || []).map(entry => savedEthscriptionSlug(entry.slug))),
+      expires: Date.now() + (complete ? 6 * 3600_000 : 10 * 60_000),
+    };
+    return entries;
+  }
+
+  private async marketplaceCollections(): Promise<{ slug: string; name: string }[]> {
+    const rows: { slug: string; name: string }[] = [];
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await retryStatementTimeout(() => supabase
+        .from('collections').select('slug, name').order('slug', { ascending: true }).range(offset, offset + 999));
+      if (error || !Array.isArray(data)) throw new Error(error?.message || 'Collections could not be read.');
+      for (const row of data) if (typeof row.slug === 'string' && row.slug)
+        rows.push({ slug: row.slug, name: typeof row.name === 'string' && row.name.trim() ? row.name.trim() : row.slug });
+      if (data.length < 1000) return rows;
+    }
+  }
+
+  /** Floored supplies traits for collections the marketplace database doesn't have. */
+  private async flooredTraitCollection(slug?: string): Promise<boolean> {
+    if (!slug || slug === 'ALL' || slug === 'all-collections' || !this.floored.configured) return false;
+    try {
+      await this.ethscriptionCatalog();
+      return !!this.catalog && !this.catalog.marketplace.has(slug) && this.catalog.entries.some(entry => entry.slug === slug);
+    } catch {
+      return false;
+    }
+  }
+
+  private flooredTraits = new Map<string, { expires: number; traits: Promise<{ key: string; values: { value: string; count: number }[] }[]> }>();
+
+  private traitsFromFloored(slug: string) {
+    const cached = this.flooredTraits.get(slug);
+    if (cached && cached.expires > Date.now()) return cached.traits;
+    const traits = this.floored.traits(slug);
+    this.flooredTraits.set(slug, { expires: Date.now() + 6 * 3600_000, traits });
+    traits.catch(() => this.flooredTraits.delete(slug));
+    return traits;
+  }
+
   async getCollectionNames(
     slugs: string[]
   ): Promise<Record<string, { name?: string; singleName?: string }>> {
@@ -117,7 +202,7 @@ export class DataService {
     const { data, error } = await retryStatementTimeout(() => supabase
       .from('collections')
       .select('slug, name, singleName')
-      .in('slug', uniqueSlugs));
+      .in('slug', [...new Set(uniqueSlugs.map(ethscriptionCatalogSlug))]));
 
     if (error) throw new Error(error.message);
 
@@ -125,7 +210,7 @@ export class DataService {
     data?.forEach(record => {
       if (!record.slug) return;
 
-      collectionNames[record.slug] = {
+      collectionNames[savedEthscriptionSlug(record.slug)] = {
         name: typeof record.name === 'string' && record.name.trim().length > 0
           ? record.name.trim()
           : undefined,
@@ -134,6 +219,16 @@ export class DataService {
           : undefined,
       };
     });
+
+    // Collections only Floored lists take their name from the catalog.
+    const missing = uniqueSlugs.filter(slug => !collectionNames[slug]?.name);
+    if (missing.length) {
+      const catalog: { slug: string; name: string }[] = await this.ethscriptionCatalog().catch(() => []);
+      for (const slug of missing) {
+        const name = catalog.find(entry => entry.slug === slug)?.name;
+        if (name && name !== slug) collectionNames[slug] = { ...collectionNames[slug], name };
+      }
+    }
 
     return collectionNames;
   }
@@ -163,6 +258,10 @@ export class DataService {
         
         return Array.from(allKeys).sort().slice(0, CONSTANTS.LIMITS.AUTOCOMPLETE_RESULTS);
       }
+
+      if (await this.flooredTraitCollection(slug))
+        return (await this.traitsFromFloored(slug)).map(trait => trait.key).filter(key => key.trim())
+          .sort().slice(0, CONSTANTS.LIMITS.AUTOCOMPLETE_RESULTS);
 
       // For specific slug, get first 200 items (sufficient for ~12 attribute keys)
       const { data, error } = await retryStatementTimeout(() => supabase
@@ -205,6 +304,12 @@ export class DataService {
     try {
       if (!attributeKey || attributeKey === 'ALL') {
         return [];
+      }
+
+      if (await this.flooredTraitCollection(slug)) {
+        const trait = (await this.traitsFromFloored(slug!)).find(item => item.key.toLowerCase() === attributeKey.toLowerCase());
+        return (trait?.values || []).slice().sort((a, b) => a.count - b.count).slice(0, 25)
+          .map(item => `${item.value} (${item.count}×)`);
       }
 
       let data;
@@ -347,6 +452,11 @@ export class DataService {
         return [];
       }
 
+      if (await this.flooredTraitCollection(slug)) {
+        const trait = (await this.traitsFromFloored(slug)).find(item => item.key.toLowerCase() === attributeKey.toLowerCase());
+        return [...new Set((trait?.values || []).map(item => item.value.trim()).filter(Boolean))].sort();
+      }
+
       // Use the same table and pagination logic as getAttributeValues but without rarity filtering
       const allData: any[] = [];
       let page = 0;
@@ -442,8 +552,26 @@ export class DataService {
       if (!inventories.has(legacyKey)) inventories.set(legacyKey, this.readEthscriptionAssets(wallets));
       return inventories.get(legacyKey)!;
     };
+    const filter = traitFilter !== undefined ? normalizeTraitFilter(traitFilter) : null;
+    const anyCollection = !collection || collection === 'ALL' || collection === 'all-collections';
+    const needsTraits = !!filter || (traitFilter === undefined && this.hasAttributeCriteria(attributeKey, attributeValue));
     let assets: EthscriptionAsset[];
-    if (this.floored.supportsCollection(collection)) {
+    if (anyCollection && !needsTraits && this.floored.configured) {
+      // Every Ethscription the wallets hold. The marketplace only covers its own
+      // collections, so after a Floored failure its count is a lower bound.
+      const key = `floored:ALL:${legacyKey}`;
+      if (!inventories.has(key)) inventories.set(key, this.floored.inventory(wallets, null).catch(async error => {
+        const reason = error instanceof FlooredReadError ? error.message : 'request_failed';
+        this.logger.warn(`Ethscriptions Floored unavailable for an ALL rule; partial marketplace count; reason=${reason}`);
+        const partial = [...await legacy()];
+        partialInventories.add(partial);
+        return partial;
+      }));
+      assets = (await inventories.get(key))!;
+      const ids = [...new Set(assets.map(asset => asset.hashId.toLowerCase()))];
+      if (partialInventories.has(assets)) throw new IncompleteEthscriptionInventoryError(ids);
+      return ids;
+    } else if (this.floored.supportsCollection(collection)) {
       const key = `floored:${collection}:${legacyKey}`;
       if (!inventories.has(key)) inventories.set(key, this.floored.inventory(wallets, collection!).catch(error => {
         // No upstream response bodies, URLs, keys or wallet addresses in logs.
@@ -455,11 +583,10 @@ export class DataService {
     } else {
       assets = await legacy();
     }
-    let scoped = collection && collection !== 'ALL' && collection !== 'all-collections'
+    let scoped = !anyCollection
       // Marketplace rows use the catalog name; Floored rows keep the rule's slug.
-      ? assets.filter(asset => asset.slug === collection || asset.slug === ethscriptionCatalogSlug(collection)) : assets;
-    const filter = traitFilter !== undefined ? normalizeTraitFilter(traitFilter) : null;
-    if (filter || (traitFilter === undefined && this.hasAttributeCriteria(attributeKey, attributeValue))) {
+      ? assets.filter(asset => asset.slug === collection || asset.slug === ethscriptionCatalogSlug(collection!)) : assets;
+    if (needsTraits) {
       scoped = await this.withEthscriptionTraits(scoped, context);
     }
     if (traitFilter !== undefined) {

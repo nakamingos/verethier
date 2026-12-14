@@ -175,7 +175,7 @@ describe('Multi-trait rules', () => {
   });
   it('validates every Ethscriptions condition and preserves them through edits', async () => {
     const data: any = {
-      getAllSlugs: jest.fn().mockResolvedValue(['comrades']),
+      getCatalogSlugs: jest.fn().mockResolvedValue(['comrades']),
       getAttributeKeys: jest.fn().mockResolvedValue(['Background', 'Hat']),
       getAllAttributeValues: jest
         .fn()

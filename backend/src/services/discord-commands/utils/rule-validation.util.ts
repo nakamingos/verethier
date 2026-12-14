@@ -1,4 +1,4 @@
-import { normalizeCollectionSlug, normalizeCriteriaOption, matchCaseInsensitive } from '@/utils/collection-input.util';
+import { normalizeCollectionSlug, normalizeCriteriaOption, matchCaseInsensitive, savedEthscriptionSlug } from '@/utils/collection-input.util';
 import { Logger } from '@nestjs/common';
 import type { DataService } from '../../data.service';
 
@@ -21,7 +21,7 @@ export function formatAttribute(key: string, value: string): string {
 export async function resolveEthscriptionSlug(dataSvc: DataService, input: string): Promise<string | undefined> {
   const normalized = normalizeCollectionSlug(input);
   if (!normalized || normalized === 'all') return 'ALL';
-  return matchCaseInsensitive(await dataSvc.getAllSlugs(), normalized);
+  return matchCaseInsensitive(await dataSvc.getCatalogSlugs(), savedEthscriptionSlug(normalized));
 }
 
 export interface EthscriptionCriteriaValidation {
@@ -40,7 +40,7 @@ export async function validateEthscriptionCriteria(dataSvc: DataService, slug: s
   };
   try {
     const canonicalSlug = await resolveEthscriptionSlug(dataSvc, slug);
-    if (!canonicalSlug) return { isValid: false, message: `Collection "${slug}" does not exist in the marketplace database.` };
+    if (!canonicalSlug) return { isValid: false, message: `Collection "${slug}" isn't a known Ethscriptions collection.` };
     slug = canonicalSlug;
     if (attributeKey !== 'ALL') {
       const keys = await dataSvc.getAttributeKeys(slug);

@@ -16,7 +16,7 @@ describe('collection and trait input normalization', () => {
   });
   it('resolves manually typed Ethscriptions collection and traits to their stored spelling', async () => {
     const data = {
-      getAllSlugs: jest.fn().mockResolvedValue(['Pizza-Comrades']),
+      getCatalogSlugs: jest.fn().mockResolvedValue(['Pizza-Comrades']),
       getAttributeKeys: jest.fn().mockResolvedValue(['EyeColor']),
       getAllAttributeValues: jest.fn().mockResolvedValue(['Gold Crown']),
     };
@@ -26,7 +26,7 @@ describe('collection and trait input normalization', () => {
     expect(data.getAllAttributeValues).toHaveBeenCalledWith('EyeColor', 'Pizza-Comrades');
   });
   it('still rejects nonexistent normalized slugs and does not turn trait spaces into hyphens', async () => {
-    const data = { getAllSlugs: async () => ['pizza-comrades'], getAttributeKeys: async () => ['Category'], getAllAttributeValues: async () => ['Gold Crown'] };
+    const data = { getCatalogSlugs: async () => ['pizza-comrades'], getAttributeKeys: async () => ['Category'], getAllAttributeValues: async () => ['Gold Crown'] };
     expect((await validateEthscriptionCriteria(data as any, 'Fake Collection', 'ALL', 'ALL')).isValid).toBe(false);
     expect((await validateEthscriptionCriteria(data as any, 'pizza comrades', 'category', 'gold-crown')).isValid).toBe(false);
   });

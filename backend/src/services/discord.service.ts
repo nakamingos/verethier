@@ -3,6 +3,7 @@ import { BouncerLogService } from './bouncer-log.service';
 import { normalizeCollectionSlug, normalizeCriteriaOption } from '@/utils/collection-input.util';
 import { resolveEthscriptionSlug } from './discord-commands/utils/rule-validation.util';
 import { channelChoices, RULE_CHANNEL_TYPES } from './discord-commands/utils/channel-option.util';
+import { ethscriptionSlugChoices } from './discord-commands/utils/ethscription-slug-choices.util';
 import { Inject, Injectable, Logger, forwardRef, Optional, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { MemberRecheckService, RECHECK_BUTTON, RECHECK_SELECT } from './member-recheck.service';
 import { ActionRowBuilder, ButtonBuilder, ButtonInteraction, ButtonStyle, CacheType, ChannelType, ChatInputCommandInteraction, Client, EmbedBuilder, Events, GatewayIntentBits, GuildTextBasedChannel, InteractionResponse, MessageFlags, PermissionFlagsBits, REST, Routes, SlashCommandBuilder, AutocompleteInteraction } from 'discord.js';
@@ -151,6 +152,8 @@ export class DiscordService implements OnModuleInit, OnModuleDestroy {
    */
   private async warmAutocompleteCache(): Promise<void> {
     try {
+      // Load the Ethscriptions catalog now so the first slug suggestions aren't empty.
+      void this.dataSvc.ethscriptionCatalog?.().catch(() => undefined);
       const isFresh = await this.cacheSvc.isComprehensiveCacheFresh();
       if (isFresh) {
         Logger.log('📋 Autocomplete cache is already fresh, skipping warming');
@@ -904,25 +907,12 @@ export class DiscordService implements OnModuleInit, OnModuleDestroy {
 
       const focusedValue = normalizeCollectionSlug(interaction.options.getFocused());
       
-      // Get all available slugs with cache and timeout protection
-      const allSlugs = await Promise.race([
-        this.dataSvc.getAllSlugs(),
-        this.timeoutPromise<string[]>(2000, [])
+      // Floored's and the marketplace's collections, served from memory once loaded.
+      const catalog = await Promise.race([
+        this.dataSvc.ethscriptionCatalog(),
+        this.timeoutPromise<{ slug: string; name: string }[]>(2000, [])
       ]);
-      
-      // Filter slugs based on user input and exclude 'all-collections' as it's handled by leaving slug empty
-      const filteredSlugs = allSlugs
-        .filter(slug => slug !== 'all-collections') // Exclude the special 'all-collections' option
-        .filter(slug => slug.toLowerCase().includes(focusedValue))
-        .sort((a, b) => a.localeCompare(b))
-        .slice(0, 25); // Discord allows max 25 choices
-
-      const choices = filteredSlugs.map(slug => ({
-        name: slug,
-        value: slug
-      }));
-
-      await this.safeRespond(interaction, choices);
+      await this.safeRespond(interaction, ethscriptionSlugChoices(catalog, focusedValue));
     } catch (error) {
       Logger.error('Error in handleSlugAutocomplete:', error);
       // Use safeRespond for graceful error handling

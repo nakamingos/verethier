@@ -299,7 +299,7 @@ export class PortalService {
         asset === 'ordinal'
           ? await this.rules.getKnownOrdinalCollectionSlugs()
           : asset === 'ethscription'
-            ? await this.data.getAllSlugs()
+            ? await this.data.getCatalogSlugs()
             : [];
     else if (field === 'attribute_value' && !key) return { values: [] };
     else if (asset === 'ordinal' && slug)
