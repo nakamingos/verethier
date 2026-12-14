@@ -44,9 +44,10 @@ import { PortalSessionService } from '../../services/portal-session.service';
         @if(v.job.started_by && ['cancelled','failed'].includes(v.job.status) && v.summary.processed < v.summary.total) { <button (click)="act('resume')" [disabled]="busy">Resume check</button> }
         @if(v.summary.errors>0 && ['failed','cancelled','pending','running'].includes(v.job.status)) { <button (click)="act('retry')" [disabled]="busy">{{v.job.status==='cancelled' && v.summary.processed < v.summary.total ? 'Resume and retry failed' : 'Retry failed'}}</button> }
         @if(['preview','pending','running','failed'].includes(v.job.status)) { <button (click)="act('cancel')" [disabled]="busy">Cancel remaining checks</button> }
+        @if(v.job.status==='completed') { <button (click)="recheck(v.job)" [disabled]="busy">Check again</button> }
         <button (click)="refresh()" [disabled]="busy">Refresh results</button>
       </div>
-      <p class="muted">Cancelling keeps completed results and role changes. Resume continues unfinished members. Retry failed rechecks failed members; on a cancelled check, it also resumes unfinished work.</p>
+      <p class="muted">Cancelling keeps completed results and role changes. Resume continues unfinished members. Retry failed rechecks failed members; on a cancelled check, it also resumes unfinished work. Check again previews a new check with the same settings, current members and current rules.</p>
       <table class="history-table" aria-label="Bulk role members">
         <thead><tr><th scope="col">Member</th><th scope="col">Result</th><th scope="col">Updated</th></tr></thead>
         <tbody>@for(member of v.members; track member.user_id) {
@@ -127,6 +128,13 @@ export class BulkRoleChecksComponent implements OnChanges,OnDestroy {
         throw new Error('The server did not preserve the selected networks. Refresh after the backend update; no check was started.');
       if(generation===this.generation){this.view=view;await this.history();}
     });
+  }
+  /** A new preview with a finished check's settings; it still needs Run bulk check. */
+  async recheck(job:any){
+    const networks=Array.isArray(job.labels?.networks) && job.labels.networks.length ? [...job.labels.networks] : checkNetworkIds();
+    clearTimeout(this.timer);
+    this.filters={audience:job.audience,source_role_id:job.source_role_id ?? null,rule_id:job.rule_id ?? null,mode:job.mode,networks};
+    await this.preview();
   }
   async open(id:string){await this.perform(async()=>{const generation=this.generation;const view=await this.request('/'+id);if(generation===this.generation){this.view=view;this.poll();}});}
   async refresh(page=this.view?.page || 1){if(!this.view)return;const id=this.view.job.id,generation=this.generation;try{const view=await this.request(`/${id}?page=${page}`);if(generation===this.generation && this.view?.job.id===id){this.view=view;this.poll();}}catch(e){if(generation===this.generation && this.view?.job.id===id)this.error=(e as Error).message;}}
