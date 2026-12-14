@@ -25,6 +25,11 @@ describe('collection and trait input normalization', () => {
     expect(data.getAttributeKeys).toHaveBeenCalledWith('Pizza-Comrades');
     expect(data.getAllAttributeValues).toHaveBeenCalledWith('EyeColor', 'Pizza-Comrades');
   });
+  it('saves the current name when the older comrades-otd spelling is typed', async () => {
+    const data = { getCatalogSlugs: async () => ['all-collections', 'comrades-of-the-dead'] };
+    expect((await validateEthscriptionCriteria(data as any, 'comrades-otd', 'ALL', 'ALL')).criteria?.slug).toBe('comrades-of-the-dead');
+    expect((await validateEthscriptionCriteria(data as any, 'Comrades of the Dead', 'ALL', 'ALL')).criteria?.slug).toBe('comrades-of-the-dead');
+  });
   it('still rejects nonexistent normalized slugs and does not turn trait spaces into hyphens', async () => {
     const data = { getCatalogSlugs: async () => ['pizza-comrades'], getAttributeKeys: async () => ['Category'], getAllAttributeValues: async () => ['Gold Crown'] };
     expect((await validateEthscriptionCriteria(data as any, 'Fake Collection', 'ALL', 'ALL')).isValid).toBe(false);

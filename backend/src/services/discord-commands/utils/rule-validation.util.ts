@@ -1,4 +1,4 @@
-import { normalizeCollectionSlug, normalizeCriteriaOption, matchCaseInsensitive, savedEthscriptionSlug } from '@/utils/collection-input.util';
+import { normalizeCollectionSlug, normalizeCriteriaOption, matchCaseInsensitive, ethscriptionCatalogSlug } from '@/utils/collection-input.util';
 import { Logger } from '@nestjs/common';
 import type { DataService } from '../../data.service';
 
@@ -21,7 +21,7 @@ export function formatAttribute(key: string, value: string): string {
 export async function resolveEthscriptionSlug(dataSvc: DataService, input: string): Promise<string | undefined> {
   const normalized = normalizeCollectionSlug(input);
   if (!normalized || normalized === 'all') return 'ALL';
-  return matchCaseInsensitive(await dataSvc.getCatalogSlugs(), savedEthscriptionSlug(normalized));
+  return matchCaseInsensitive(await dataSvc.getCatalogSlugs(), ethscriptionCatalogSlug(normalized));
 }
 
 export interface EthscriptionCriteriaValidation {

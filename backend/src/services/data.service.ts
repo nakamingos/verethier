@@ -1,4 +1,4 @@
-import { ethscriptionCatalogSlug, savedEthscriptionSlug } from '@/utils/collection-input.util';
+import { ethscriptionCatalogSlug } from '@/utils/collection-input.util';
 import { FlooredEthscriptionsClient, FlooredReadError } from '@/services/floored-ethscriptions.client';
 import { AsyncSemaphore } from '@/utils/async-semaphore.util';
 import { EthscriptionDataUnavailableError } from '@/utils/ethscription-data-error.util';
@@ -141,12 +141,12 @@ export class DataService {
     if (!fromFloored && !fromMarketplace) throw new Error('Ethscriptions collections could not be read.');
     const names = new Map<string, string>();
     for (const entry of [...(fromFloored || []), ...(fromMarketplace || [])])
-      names.set(savedEthscriptionSlug(entry.slug), names.get(savedEthscriptionSlug(entry.slug)) || entry.name);
+      names.set(ethscriptionCatalogSlug(entry.slug), names.get(ethscriptionCatalogSlug(entry.slug)) || entry.name);
     const entries = [...names].map(([slug, name]) => ({ slug, name })).sort((a, b) => a.slug.localeCompare(b.slug));
     const complete = floored.status === 'fulfilled' && marketplace.status === 'fulfilled';
     this.catalog = {
       entries,
-      marketplace: new Set((fromMarketplace || []).map(entry => savedEthscriptionSlug(entry.slug))),
+      marketplace: new Set((fromMarketplace || []).map(entry => ethscriptionCatalogSlug(entry.slug))),
       expires: Date.now() + (complete ? 6 * 3600_000 : 10 * 60_000),
     };
     return entries;
@@ -210,7 +210,7 @@ export class DataService {
     data?.forEach(record => {
       if (!record.slug) return;
 
-      collectionNames[savedEthscriptionSlug(record.slug)] = {
+      const names = {
         name: typeof record.name === 'string' && record.name.trim().length > 0
           ? record.name.trim()
           : undefined,
@@ -218,6 +218,8 @@ export class DataService {
           ? record.singleName.trim()
           : undefined,
       };
+      // Key by the slug each rule saved, including older spellings of a renamed collection.
+      for (const slug of uniqueSlugs) if (ethscriptionCatalogSlug(slug) === record.slug) collectionNames[slug] = names;
     });
 
     // Collections only Floored lists take their name from the catalog.
@@ -225,7 +227,7 @@ export class DataService {
     if (missing.length) {
       const catalog: { slug: string; name: string }[] = await this.ethscriptionCatalog().catch(() => []);
       for (const slug of missing) {
-        const name = catalog.find(entry => entry.slug === slug)?.name;
+        const name = catalog.find(entry => entry.slug === ethscriptionCatalogSlug(slug))?.name;
         if (name && name !== slug) collectionNames[slug] = { ...collectionNames[slug], name };
       }
     }
