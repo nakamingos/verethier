@@ -96,6 +96,9 @@ describe('DataService', () => {
     service = new DataService();
   });
 
+  const listedOnFloored = () =>
+    jest.spyOn(DataService.prototype as any, 'flooredListsCollection').mockResolvedValue(true);
+
   afterEach(() => {
     expect(queuedQueries).toHaveLength(0);
     jest.clearAllMocks();
@@ -434,6 +437,32 @@ describe('DataService', () => {
         .toEqual(['comrades-of-the-dead', 'letterpunks', 'dysto-phunks']);
     });
 
+    it('reads collections Floored does not list from the marketplace', async () => {
+      loadCatalog();
+      jest.spyOn(FlooredEthscriptionsClient.prototype, 'supportsCollection').mockReturnValue(true);
+      const read = jest.spyOn(FlooredEthscriptionsClient.prototype, 'inventory').mockResolvedValue([]);
+      await service.ethscriptionCatalog();
+      queueInventory({ data: [{ hashId: 'a', slug: 'letterpunks' }], error: null }, false);
+      expect(await service.matchingAssetIdsWithCriteria('0xWallet', 'letterpunks')).toEqual(['a']);
+      expect(read).not.toHaveBeenCalled();
+      expect(await service.matchingAssetIdsWithCriteria('0xWallet', 'dysto-phunks')).toEqual([]);
+      expect(read).toHaveBeenCalledWith(['0xwallet'], 'dysto-phunks');
+    });
+
+    it('uses the marketplace list to route collections while Floored\'s list is unavailable', async () => {
+      configured();
+      jest.spyOn(FlooredEthscriptionsClient.prototype, 'collections').mockRejectedValue(new Error('down'));
+      queueQuery({ data: [{ slug: 'letterpunks', name: 'Letterpunks' }], error: null });
+      jest.spyOn(FlooredEthscriptionsClient.prototype, 'supportsCollection').mockReturnValue(true);
+      const read = jest.spyOn(FlooredEthscriptionsClient.prototype, 'inventory').mockResolvedValue([]);
+      await service.ethscriptionCatalog();
+      queueInventory({ data: [{ hashId: 'a', slug: 'letterpunks' }], error: null }, false);
+      expect(await service.matchingAssetIdsWithCriteria('0xWallet', 'letterpunks')).toEqual(['a']);
+      expect(read).not.toHaveBeenCalled();
+      expect(await service.matchingAssetIdsWithCriteria('0xWallet', 'ethereum-phunks')).toEqual([]);
+      expect(read).toHaveBeenCalledWith(['0xwallet'], 'ethereum-phunks');
+    });
+
     it('names rules saved under the older comrades-otd spelling', async () => {
       queueQuery({ data: [{ slug: 'comrades-of-the-dead', name: 'Comrades of the Dead', singleName: 'Comrade' }], error: null });
       expect(await service.getCollectionNames(['comrades-otd', 'comrades-of-the-dead'])).toEqual({
@@ -466,6 +495,7 @@ describe('DataService', () => {
 
   it('uses collection-scoped Floored traits without reading marketplace metadata', async () => {
     jest.spyOn(FlooredEthscriptionsClient.prototype, 'supportsCollection').mockReturnValue(true);
+    listedOnFloored();
     const read = jest.spyOn(FlooredEthscriptionsClient.prototype, 'inventory').mockResolvedValue([
       { hashId: 'a', slug: 'comrades', attributes_new: { values: { Type: ['Blue', 'Gold'] } } },
     ]);
@@ -479,6 +509,7 @@ describe('DataService', () => {
   });
   it('falls back to a complete legacy inventory when Floored fails', async () => {
     jest.spyOn(FlooredEthscriptionsClient.prototype, 'supportsCollection').mockReturnValue(true);
+    listedOnFloored();
     jest.spyOn(FlooredEthscriptionsClient.prototype, 'inventory').mockRejectedValue(new Error('provider unavailable'));
     queueInventory({ data: [{ hashId: 'a', slug: 'comrades' }], error: null }, false);
     expect(await service.matchingAssetIdsWithCriteria('wallet','comrades')).toEqual(['a']);
@@ -486,6 +517,7 @@ describe('DataService', () => {
   });
   it('keeps ownership unavailable when both providers fail', async () => {
     jest.spyOn(FlooredEthscriptionsClient.prototype, 'supportsCollection').mockReturnValue(true);
+    listedOnFloored();
     jest.spyOn(FlooredEthscriptionsClient.prototype, 'inventory').mockRejectedValue(new Error('provider unavailable'));
     queueQuery({ data: [], error: { code: '57014' } });
     queueQuery({ data: [], error: null });
@@ -495,6 +527,7 @@ describe('DataService', () => {
 
   it('does not substitute another collection metadata cached under the same hash', async () => {
     jest.spyOn(FlooredEthscriptionsClient.prototype, 'supportsCollection').mockReturnValue(true);
+    listedOnFloored();
     jest.spyOn(FlooredEthscriptionsClient.prototype, 'inventory').mockResolvedValue([
       { hashId: 'a', slug: 'comrades', attributes_new: { values: { Type: 'Gold' } } },
     ]);
@@ -509,6 +542,7 @@ describe('DataService', () => {
 
   it.each(['comrades-otd', 'misprint-mingos'])('keeps the original %s definition on fallback', async slug => {
     jest.spyOn(FlooredEthscriptionsClient.prototype, 'supportsCollection').mockReturnValue(true);
+    listedOnFloored();
     jest.spyOn(FlooredEthscriptionsClient.prototype, 'inventory').mockRejectedValue(new Error('unavailable'));
     queueInventory({ data: [{ hashId: 'a', slug }], error: null }, false);
     expect(await service.matchingAssetIdsWithCriteria('wallet', slug)).toEqual(['a']);

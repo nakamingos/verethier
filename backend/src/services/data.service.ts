@@ -210,6 +210,20 @@ export class DataService {
     }
   }
 
+  /**
+   * Floored reports zero items, not an error, for a collection it doesn't list, so
+   * only listed collections are read there. Without Floored's list, a collection
+   * the marketplace has is read from the marketplace.
+   */
+  private async flooredListsCollection(slug: string): Promise<boolean> {
+    await this.catalogEntries().catch(() => undefined);
+    const target = ethscriptionCatalogSlug(slug);
+    const listed = (entries?: { slug: string }[]) => entries?.some(entry => ethscriptionCatalogSlug(entry.slug) === target);
+    const { floored, marketplace } = this.catalogSources;
+    if (floored) return !!listed(floored);
+    return !listed(marketplace);
+  }
+
   /** Floored supplies traits for collections the marketplace database doesn't have. */
   private async flooredTraitCollection(slug?: string): Promise<boolean> {
     if (!slug || slug === 'ALL' || slug === 'all-collections' || !this.floored.configured) return false;
@@ -619,7 +633,7 @@ export class DataService {
       const ids = [...new Set(assets.map(asset => asset.hashId.toLowerCase()))];
       if (partialInventories.has(assets)) throw new IncompleteEthscriptionInventoryError(ids);
       return ids;
-    } else if (this.floored.supportsCollection(collection)) {
+    } else if (this.floored.supportsCollection(collection) && await this.flooredListsCollection(collection!)) {
       const key = `floored:${collection}:${legacyKey}`;
       if (!inventories.has(key)) inventories.set(key, this.floored.inventory(wallets, collection!).catch(error => {
         // No upstream response bodies, URLs, keys or wallet addresses in logs.
