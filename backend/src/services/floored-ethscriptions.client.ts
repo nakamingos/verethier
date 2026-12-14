@@ -1,3 +1,4 @@
+import { ethscriptionCatalogSlug } from '@/utils/collection-input.util';
 import { AsyncSemaphore } from '@/utils/async-semaphore.util';
 import type { EthscriptionAsset } from '@/models/ethscription-ownership.interface';
 
@@ -41,9 +42,9 @@ export class FlooredEthscriptionsClient {
   }
 
   private async walletInventory(wallet: string, slug: string, deadline: number): Promise<EthscriptionAsset[]> {
-    // Translate only outgoing Floored requests. Saved rules and fallback reads
-    // retain their original slug; small provider membership differences are accepted.
-    const providerSlug = slug === 'comrades-otd' ? 'comrades-of-the-dead' : slug;
+    // Translate only outgoing requests; saved rules keep their original slug.
+    // Small provider membership differences are accepted.
+    const providerSlug = ethscriptionCatalogSlug(slug);
     const items = new Map<string, EthscriptionAsset>();
     let expectedTotal: number | undefined;
     for (let page = 0; page < MAX_PAGES; page++) {

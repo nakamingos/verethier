@@ -462,6 +462,17 @@ describe('DiscordService - Enhanced Tests', () => {
       expect(ethscriptions.options.find(option => option.name === 'slug').autocomplete).toBe(true);
     });
 
+    it('offers only text and announcement channels for every rule command', async () => {
+      await service.registerSlashCommands();
+      const command = mockRest.put.mock.calls.at(-1)[1].body.find(command => command.name === 'setup').toJSON();
+      const actual = jest.requireActual('discord.js');
+      const rules = command.options.filter(option => option.name.startsWith('add-') && option.name.endsWith('-rule'));
+      expect(rules.length).toBeGreaterThanOrEqual(6);
+      for (const rule of rules)
+        expect(rule.options.find(option => option.name === 'channel').channel_types)
+          .toEqual([actual.ChannelType.GuildText, actual.ChannelType.GuildAnnouncement]);
+    });
+
     it('registers one verification command with required channel/action and Administrator permissions', async () => {
       await service.registerSlashCommands();
       const command = mockRest.put.mock.calls.at(-1)[1].body.find(command => command.name === 'setup').toJSON();

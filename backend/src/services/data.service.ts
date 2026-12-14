@@ -1,3 +1,4 @@
+import { ethscriptionCatalogSlug } from '@/utils/collection-input.util';
 import { FlooredEthscriptionsClient, FlooredReadError } from '@/services/floored-ethscriptions.client';
 import { AsyncSemaphore } from '@/utils/async-semaphore.util';
 import { EthscriptionDataUnavailableError } from '@/utils/ethscription-data-error.util';
@@ -70,7 +71,7 @@ export class DataService {
     const result = await supabase.from('ethscriptions').select('hashId').limit(1).abortSignal(AbortSignal.timeout(6000));
     if (result.error) throw new Error('Ethscriptions data unavailable.');
     if (traits) {
-      const attributes = await supabase.from('attributes_new').select('sha').limit(1).abortSignal(AbortSignal.timeout(6000));
+      const attributes = await supabase.from('attributes').select('sha').limit(1).abortSignal(AbortSignal.timeout(6000));
       if (attributes.error) throw new Error('Ethscriptions traits unavailable.');
     }
   }
@@ -147,7 +148,7 @@ export class DataService {
       // If no slug specified or it's 'ALL', get a small sample of attributes
       if (!slug || slug === 'ALL' || slug === 'all-collections') {
         const { data, error } = await retryStatementTimeout(() => supabase
-          .from('attributes_new')
+          .from('attributes')
           .select('values')
           .limit(CONSTANTS.LIMITS.ATTRIBUTE_SAMPLE_SIZE));
         
@@ -165,9 +166,9 @@ export class DataService {
 
       // For specific slug, get first 200 items (sufficient for ~12 attribute keys)
       const { data, error } = await retryStatementTimeout(() => supabase
-        .from('attributes_new')
+        .from('attributes')
         .select('values')
-        .eq('slug', slug)
+        .eq('slug', ethscriptionCatalogSlug(slug))
         .limit(CONSTANTS.LIMITS.ATTRIBUTE_PAGINATION));
 
       if (error) {
@@ -211,7 +212,7 @@ export class DataService {
       // If no slug specified or it's 'ALL', get a small sample
       if (!slug || slug === 'ALL' || slug === 'all-collections') {
         const { data: attributeData, error } = await retryStatementTimeout(() => supabase
-          .from('attributes_new')
+          .from('attributes')
           .select('values')
           .limit(50)); // Limit to prevent large responses
         
@@ -233,9 +234,9 @@ export class DataService {
           AppLogger.debug(`📄 [DataService] Fetching page ${page + 1}, offset: ${offset}`, 'DataService');
           
           const { data: pageData, error } = await retryStatementTimeout(() => supabase
-            .from('attributes_new')
+            .from('attributes')
             .select('values')
-            .eq('slug', slug)
+            .eq('slug', ethscriptionCatalogSlug(slug))
             .range(offset, offset + pageSize - 1));
 
           if (error) {
@@ -357,8 +358,8 @@ export class DataService {
         
         // Handle specific slug vs all collections; 'ALL' reads every collection.
         const { data: pageData, error } = await retryStatementTimeout(() => {
-          const query = supabase.from('attributes_new').select('values');
-          return (slug && slug !== 'ALL' && slug !== 'all-collections' ? query.eq('slug', slug) : query)
+          const query = supabase.from('attributes').select('values');
+          return (slug && slug !== 'ALL' && slug !== 'all-collections' ? query.eq('slug', ethscriptionCatalogSlug(slug)) : query)
             .range(offset, offset + pageSize - 1);
         });
 
@@ -455,7 +456,8 @@ export class DataService {
       assets = await legacy();
     }
     let scoped = collection && collection !== 'ALL' && collection !== 'all-collections'
-      ? assets.filter(asset => asset.slug === collection) : assets;
+      // Marketplace rows use the catalog name; Floored rows keep the rule's slug.
+      ? assets.filter(asset => asset.slug === collection || asset.slug === ethscriptionCatalogSlug(collection)) : assets;
     const filter = traitFilter !== undefined ? normalizeTraitFilter(traitFilter) : null;
     if (filter || (traitFilter === undefined && this.hasAttributeCriteria(attributeKey, attributeValue))) {
       scoped = await this.withEthscriptionTraits(scoped, context);
@@ -544,7 +546,7 @@ export class DataService {
       // The join now starts from at most 50 already identified primary keys,
       // rather than joining metadata during an entire ownership scan.
       const { data, error } = await retryStatementTimeout(() => supabase.from('ethscriptions')
-        .select('hashId, attributes_new(values)').in('hashId', ids));
+        .select('hashId, attributes_new:attributes(values)').in('hashId', ids));
       if (error || !Array.isArray(data)) throw error || { code: 'invalid_response' };
       const result = new Map<string, EthscriptionAsset['attributes_new']>();
       for (const row of data) {

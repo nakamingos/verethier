@@ -181,7 +181,7 @@ describe('DataService', () => {
 
     expect(result).toBe(1);
     expect(query.table).toBe('ethscriptions');
-    expect(query.select).toContain('attributes_new(values)');
+    expect(query.select).toContain('attributes_new:attributes(values)');
   });
 
   it('shares one fresh inventory across parallel rules, stacked wallets, and later recommendations', async () => {
@@ -266,6 +266,21 @@ describe('DataService', () => {
     expect(await service.matchingAssetIdsWithCriteria('wallet','one')).toEqual(['a','b']);
     expect(mockSupabase.from).toHaveBeenCalledTimes(3);
     expect(log.mock.calls[0][0]).toContain('status=complete');
+  });
+
+  it('reads traits from the attributes table under the catalog name for renamed slugs', async () => {
+    const query = queueQuery({data: [{values: {Hat: 'Gold'}}], error: null});
+    expect(await service.getAttributeKeys('comrades-otd')).toEqual(['Hat']);
+    expect(query.table).toBe('attributes');
+    expect(query.eq).toEqual([['slug', 'comrades-of-the-dead']]);
+  });
+
+  it('counts marketplace rows stored under the catalog name for a renamed rule slug', async () => {
+    queueInventory({data: [
+      {hashId: '1', slug: 'comrades-of-the-dead'},
+      {hashId: '2', slug: 'call-data-comrades'},
+    ], error: null}, false);
+    expect(await service.checkAssetOwnershipWithCriteria('0x123', 'comrades-otd', 'ALL', 'ALL', 1)).toBe(1);
   });
 
   it('retries a timed-out rule editor trait lookup once', async () => {
