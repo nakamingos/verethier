@@ -9,7 +9,7 @@ async function choose(page,name,label){await page.getByRole('combobox',{name,exa
   let deleted=false,denyDeleteOnce=false,operator=true,selectedNetworks,dropScopeOnce=false;
   let state='preview',mode='grant',started=false,processed=0,failed=0,granted=0,failResume=false,resumeReceipt;
   page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(15000);
-  const info=()=>({job:{id,status:state,mode,started_by:started?user:null,labels:{audience:'Pizza Comrade',target:'Rule 204 · Comrade',...(selectedNetworks?{networks:selectedNetworks}:{}),roles:{[role]:'Comrade',rank1:'Gold Bearer',rank2:'Korporal',rank3:'Leutnant',unknown1:'Lord',unknown2:'McSkullx'}},created_at:new Date().toISOString(),preview_expires_at:new Date(Date.now()+1800000).toISOString()},summary:{total:2,processed,granted,removed:0,already_held:1,no_wallet:0,ineligible:0,unavailable:failed,excluded:0,left_audience:0,errors:failed},members:[{user_id:user,member_name:'Pizza member',status:started?'completed':'pending',result:started?{granted:[role],ineligible:['rank1','rank2','rank3'],unavailable:['unknown1','unknown2']}:{},updated_at:new Date().toISOString()}],page:1});
+  const info=()=>({job:{id,status:state,mode,audience:'role',source_role_id:source,rule_id:204,started_by:started?user:null,labels:{audience:'Pizza Comrade',target:'Rule 204 · Comrade',...(selectedNetworks?{networks:selectedNetworks}:{}),roles:{[role]:'Comrade',rank1:'Gold Bearer',rank2:'Korporal',rank3:'Leutnant',unknown1:'Lord',unknown2:'McSkullx'}},created_at:new Date().toISOString(),preview_expires_at:new Date(Date.now()+1800000).toISOString()},summary:{total:2,processed,granted,removed:0,already_held:1,no_wallet:0,ineligible:0,unavailable:failed,excluded:0,left_audience:0,errors:failed},members:[{user_id:user,member_name:'Pizza member',status:started?'completed':'pending',result:started?{granted:[role],ineligible:['rank1','rank2','rank3'],unavailable:['unknown1','unknown2']}:{},updated_at:new Date().toISOString()}],page:1});
   await page.route('**/*',async route=>{
    const req=route.request(),url=new URL(req.url());if(url.origin!==origin)return route.abort();
    if(url.pathname.startsWith('/api/portal')){
@@ -116,7 +116,14 @@ async function choose(page,name,label){await page.getByRole('combobox',{name,exa
   assert.deepEqual(writes.at(-1).networks,['ordinals']);assert.equal(writes.at(-1).mode,'grant');
   const scope=page.getByRole('region',{name:'Bulk check results'});assert.ok((await scope.innerText()).includes('Networks: Ordinals'));
   await page.getByRole('button',{name:'Run bulk check',exact:true}).click();await page.getByText('completed',{exact:true}).first().waitFor();
-  state='cancelled';processed=1;await page.getByRole('button',{name:'Refresh results',exact:true}).click();await page.getByRole('button',{name:'Resume check',exact:true}).waitFor();
+  // Check again previews the same settings without starting the run.
+  const beforeRecheck=writes.length;
+  await page.getByRole('button',{name:'Check again',exact:true}).click();await page.getByRole('button',{name:'Run bulk check',exact:true}).waitFor();
+  assert.equal(writes.length,beforeRecheck+1,'Check again only previews');assert.equal(writes.at(-1).action,undefined);
+  assert.deepEqual(writes.at(-1).networks,['ordinals']);assert.equal(writes.at(-1).mode,'grant');assert.equal(writes.at(-1).audience,'role');
+  assert.notEqual(writes.at(-1).request_id,id,'Check again uses a new preview');
+  assert.equal(await page.getByRole('button',{name:'Check again',exact:true}).count(),0,'Previews do not offer Check again');
+  started=true;state='cancelled';processed=1;await page.getByRole('button',{name:'Refresh results',exact:true}).click();await page.getByRole('button',{name:'Resume check',exact:true}).waitFor();
   // Changing the next preview's form does not change this saved job's scope.
   await networks.locator('.pixel-select-arrow').click();await page.getByRole('option',{name:'Ethereum',exact:true}).click();await page.getByRole('option',{name:'Ordinals',exact:true}).click();await networks.press('Escape');
   await page.getByRole('button',{name:'Resume check',exact:true}).click();await page.getByText('pending',{exact:true}).first().waitFor();
