@@ -1,4 +1,12 @@
 /** Normalize collection identifiers only; never use this for traits, roles, or asset IDs. */
+/** Saved Ethscriptions slugs whose current catalog name differs. */
+const ETHSCRIPTION_SLUG_ALIASES: Record<string, string> = { 'comrades-otd': 'comrades-of-the-dead' };
+
+/** The current catalog name for a saved Ethscriptions slug. */
+export function ethscriptionCatalogSlug(slug: string): string {
+  return ETHSCRIPTION_SLUG_ALIASES[slug] || slug;
+}
+
 export function normalizeCollectionSlug(value?: string | null): string {
   return (value ?? '').trim().toLowerCase().replace(/\s+/gu, '-');
 }
