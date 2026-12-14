@@ -1276,7 +1276,7 @@ describe('DiscordService - Enhanced Tests', () => {
 
     it('suggests channels with Bouncer rules first', async () => {
       (service as any).isInitialized = true;
-      const guild: any = { id: 'guild', channels: { cache: new Map() } };
+      const guild: any = { id: 'guild', channels: { cache: new Map() }, members: { me: { permissionsIn: () => ({ has: () => true }) } } };
       for (const [id, name] of [['111111111111111111', 'general'], ['222222222222222222', 'holders-check']])
         guild.channels.cache.set(id, { id, name, type: 0, guild, position: 0 });
       (service as any).dbSvc.getRoleMappings = jest.fn().mockResolvedValue([{ channel_id: '222222222222222222' }]);

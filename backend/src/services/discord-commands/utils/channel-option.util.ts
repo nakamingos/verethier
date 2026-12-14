@@ -1,4 +1,4 @@
-import { ChannelType, Guild, GuildBasedChannel } from 'discord.js';
+import { ChannelType, Guild, GuildBasedChannel, PermissionFlagsBits } from 'discord.js';
 
 /** Channel types every rule command accepts. */
 export const RULE_CHANNEL_TYPES: readonly ChannelType[] = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
@@ -9,6 +9,15 @@ const MAX_CHOICE_NAME = 100;
 function searchable(value: string): string {
   // Channel names often carry emoji and separators such as "🗝️│verify".
   return value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+/**
+ * Discord sends a bot the channels it can't view with the name "___hidden___".
+ * Bouncer can't post verification messages there, so they aren't offered.
+ */
+function botCanView(guild: Guild, channel: GuildBasedChannel): boolean {
+  const me = guild.members.me;
+  return !!me && me.permissionsIn(channel).has(PermissionFlagsBits.ViewChannel);
 }
 
 function choiceName(channel: GuildBasedChannel): string {
@@ -33,7 +42,7 @@ export function channelChoices(
   const position = (channel: GuildBasedChannel) =>
     [channel.parent?.position ?? -1, 'position' in channel ? channel.position : 0];
   return [...guild.channels.cache.values()]
-    .filter(channel => types.includes(channel.type))
+    .filter(channel => types.includes(channel.type) && botCanView(guild, channel))
     .filter(channel => {
       const text = searchable(`${channel.name} ${channel.parent?.name || ''}`);
       return terms.every(term => text.includes(term)) || channel.id === query.trim();
@@ -70,7 +79,7 @@ export async function resolveChannelOption(
   } else {
     const name = value.replace(/^#/, '').toLowerCase();
     const matches = [...guild.channels.cache.values()]
-      .filter(candidate => types.includes(candidate.type) && candidate.name.toLowerCase() === name);
+      .filter(candidate => types.includes(candidate.type) && botCanView(guild, candidate) && candidate.name.toLowerCase() === name);
     if (matches.length > 1) return { error: 'Several channels have that name. Choose one from the list.' };
     channel = matches[0];
   }
@@ -79,5 +88,6 @@ export async function resolveChannelOption(
     return { error: types.includes(ChannelType.GuildAnnouncement)
       ? 'Choose a text or announcement channel.' : 'Choose a text channel.' };
   }
+  if (!botCanView(guild, channel)) return { error: 'Bouncer can\'t view that channel. Give Bouncer access to it, or choose another channel.' };
   return { channel };
 }
