@@ -400,15 +400,23 @@ describe('DataService', () => {
       queueQuery({ data: [{ slug: 'comrades-of-the-dead', name: 'Comrades of the Dead' }, { slug: 'letterpunks', name: 'Letterpunks' }], error: null });
     }
 
-    it('merges Floored and marketplace collections under the saved slug', async () => {
+    it('merges Floored and marketplace collections under one slug each', async () => {
       loadCatalog();
       expect(await service.ethscriptionCatalog()).toEqual([
-        { slug: 'comrades-otd', name: 'Comrades of the Dead' },
+        { slug: 'comrades-of-the-dead', name: 'Comrades of the Dead' },
         { slug: 'dysto-phunks', name: 'Dysto Phunks' },
         { slug: 'letterpunks', name: 'Letterpunks' },
       ]);
-      expect(await service.getCatalogSlugs()).toEqual(['all-collections', 'comrades-otd', 'dysto-phunks', 'letterpunks']);
+      expect(await service.getCatalogSlugs()).toEqual(['all-collections', 'comrades-of-the-dead', 'dysto-phunks', 'letterpunks']);
       expect(mockSupabase.from).toHaveBeenCalledTimes(1);
+    });
+
+    it('names rules saved under the older comrades-otd spelling', async () => {
+      queueQuery({ data: [{ slug: 'comrades-of-the-dead', name: 'Comrades of the Dead', singleName: 'Comrade' }], error: null });
+      expect(await service.getCollectionNames(['comrades-otd', 'comrades-of-the-dead'])).toEqual({
+        'comrades-otd': { name: 'Comrades of the Dead', singleName: 'Comrade' },
+        'comrades-of-the-dead': { name: 'Comrades of the Dead', singleName: 'Comrade' },
+      });
     });
 
     it('uses the marketplace list alone while Floored is unavailable', async () => {
