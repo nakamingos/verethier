@@ -1,4 +1,5 @@
 import type { VerificationRule } from '@/models/verification-rule.interface';
+import { resolveChannelOption } from '../utils/channel-option.util';
 import { StampsOwnershipService } from '../../stamps-ownership.service';
 import { CounterpartyOwnershipService } from '../../counterparty-ownership.service';
 import { SolanaOwnershipService } from '../../solana-ownership.service';
@@ -134,9 +135,14 @@ export class AddRuleHandler {
     minItems: number | null;
     assetFields?: NftRuleFields;
   } | null> {
-    const channel = interaction.options.getChannel('channel') as TextChannel;
+    const resolved = await resolveChannelOption(interaction);
+    if ('error' in resolved) {
+      await interaction.editReply({ content: AdminFeedback.simple(resolved.error, true) });
+      return null;
+    }
+    const channel = resolved.channel as TextChannel;
     const roleName = interaction.options.getString('role');
-    if (!channel || !roleName) {
+    if (!roleName) {
       await interaction.editReply({ content: AdminFeedback.simple('Channel and role are required.', true) });
       return null;
     }

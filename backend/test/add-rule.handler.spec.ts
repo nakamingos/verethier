@@ -16,6 +16,15 @@ import { DataService } from '../src/services/data.service';
 import { RuleConfirmationInteractionHandler } from '../src/services/discord-commands/interactions/rule-confirmation.interaction';
 import { DuplicateRuleConfirmationInteractionHandler } from '../src/services/discord-commands/interactions/duplicate-rule-confirmation.interaction';
 import { RemovalUndoInteractionHandler } from '../src/services/discord-commands/interactions/removal-undo.interaction';
+
+// The real resolver has its own tests; here the interaction's channel mock stands in for the chosen channel.
+jest.mock('../src/services/discord-commands/utils/channel-option.util', () => ({
+  ...jest.requireActual('../src/services/discord-commands/utils/channel-option.util'),
+  resolveChannelOption: jest.fn(async (interaction: any) => {
+    const channel = interaction.options.getChannel?.('channel');
+    return channel ? { channel } : { error: 'Choose a channel from the list.' };
+  }),
+}));
 import { ChannelType } from 'discord.js';
 
 const mockTokenService = { prepareRule: jest.fn() };
@@ -223,7 +232,7 @@ describe('AddRuleHandler', () => {
 
       expect(mockInteraction.deferReply).toHaveBeenCalledWith({ flags: 64 });
       expect(mockInteraction.editReply).toHaveBeenCalledWith({
-        content: expect.stringContaining('Channel and role are required')
+        content: expect.stringContaining('Choose a channel from the list')
       });
     });
 

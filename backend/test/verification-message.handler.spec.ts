@@ -9,15 +9,20 @@ describe('Manage verification messages', () => {
   let oldMessage: any;
   let rules: any[];
   let db: any;
+  let chosenAction: string | null;
+  let channelInput: string | null;
+  const CHANNEL_ID = '123456789012345678';
 
   beforeEach(() => {
+    chosenAction = 'refresh';
+    channelInput = CHANNEL_ID;
     oldMessage = {
       id: 'old-message', author: { id: 'bot' }, pinned: true,
       components: [{ type: 1, components: [{ type: 2, customId: 'requestVerification' }] }],
       edit: jest.fn(), delete: jest.fn()
     };
     channel = {
-      id: 'channel', guild: { id: 'guild' }, type: ChannelType.GuildText,
+      id: CHANNEL_ID, name: 'verify', guild: { id: 'guild' }, type: ChannelType.GuildText,
       messages: {
         fetch: jest.fn().mockResolvedValue(new Map([['old-message', oldMessage]])),
         fetchPinned: jest.fn().mockResolvedValue(new Map())
@@ -25,8 +30,9 @@ describe('Manage verification messages', () => {
       send: jest.fn().mockResolvedValue({ id: 'new-message' })
     };
     interaction = {
-      guild: { id: 'guild' }, deferred: false,
-      options: { getChannel: jest.fn().mockReturnValue(channel), getString: jest.fn().mockReturnValue('refresh') },
+      guild: { id: 'guild', channels: { cache: new Map([[CHANNEL_ID, channel]]), fetch: jest.fn().mockRejectedValue(new Error('Unknown Channel')) } },
+      deferred: false,
+      options: { getString: jest.fn((key: string) => key === 'channel' ? channelInput : chosenAction) },
       deferReply: jest.fn().mockImplementation(async () => { interaction.deferred = true; }),
       editReply: jest.fn(), reply: jest.fn()
     };
@@ -48,24 +54,24 @@ describe('Manage verification messages', () => {
     expect(channel.send).not.toHaveBeenCalled();
     expect(oldMessage.delete).not.toHaveBeenCalled();
     expect(oldMessage.pinned).toBe(true);
-    expect(db.getRulesByChannel).toHaveBeenCalledWith('guild', 'channel');
+    expect(db.getRulesByChannel).toHaveBeenCalledWith('guild', CHANNEL_ID);
     expect(db.addRoleMapping).not.toHaveBeenCalled();
     expect(db.deleteRoleMapping).not.toHaveBeenCalled();
     expect(rules).toEqual([{ id: 1, asset_type: 'ethscription' }, { id: 2, asset_type: 'nft' }, { id: 3, asset_type: 'ordinal' }]);
     const feedback = interaction.editReply.mock.calls[0][0].embeds[0].toJSON();
-    expect(feedback.description).toContain('/guild/channel/old-message');
+    expect(feedback.description).toContain(`/guild/${CHANNEL_ID}/old-message`);
     expect(feedback.fields.find(field => field.name === 'Active Rules').value).toContain('3 rules');
   });
 
   it('can post a new message while leaving the old one working and untouched', async () => {
-    interaction.options.getString.mockReturnValue('new');
+    chosenAction = 'new';
     await handler.handle(interaction);
     expect(channel.send).toHaveBeenCalledTimes(1);
     expect(channel.send.mock.calls[0][0].components[0].toJSON().components[0].custom_id).toBe('requestVerification');
     expect(oldMessage.edit).not.toHaveBeenCalled();
     expect(oldMessage.delete).not.toHaveBeenCalled();
     expect(channel.messages.fetch).not.toHaveBeenCalled();
-    expect(interaction.editReply.mock.calls[0][0].embeds[0].data.description).toContain('/guild/channel/new-message');
+    expect(interaction.editReply.mock.calls[0][0].embeds[0].data.description).toContain(`/guild/${CHANNEL_ID}/new-message`);
   });
 
   it('finds and refreshes an older pinned message outside the recent history', async () => {
@@ -77,7 +83,7 @@ describe('Manage verification messages', () => {
   });
 
   it('recovers a missing message using all existing channel rules', async () => {
-    interaction.options.getString.mockReturnValue('recover');
+    chosenAction = 'recover';
     channel.messages.fetch.mockResolvedValue(new Map());
     await handler.handle(interaction);
     expect(channel.send).toHaveBeenCalledTimes(1);
@@ -85,14 +91,14 @@ describe('Manage verification messages', () => {
     expect(oldMessage.delete).not.toHaveBeenCalled();
     const feedback = interaction.editReply.mock.calls[0][0].embeds[0].toJSON();
     expect(feedback.title).toContain('Verification Message Recovered');
-    expect(feedback.description).toContain('/guild/channel/new-message');
+    expect(feedback.description).toContain(`/guild/${CHANNEL_ID}/new-message`);
     expect(feedback.fields.find(field => field.name === 'Active Rules').value).toContain('3 rules');
     expect(db.addRoleMapping).not.toHaveBeenCalled();
     expect(db.deleteRoleMapping).not.toHaveBeenCalled();
   });
 
   it.each(['recent', 'pinned'])('does not recover over an existing %s verification message', async location => {
-    interaction.options.getString.mockReturnValue('recover');
+    chosenAction = 'recover';
     if (location === 'pinned') {
       channel.messages.fetch.mockResolvedValue(new Map());
       channel.messages.fetchPinned.mockResolvedValue(new Map([['old-message', oldMessage]]));
@@ -106,7 +112,7 @@ describe('Manage verification messages', () => {
   });
 
   it.each(['read', 'pins'])('does not create a recovery message when %s access fails', async stage => {
-    interaction.options.getString.mockReturnValue('recover');
+    chosenAction = 'recover';
     if (stage === 'read') channel.messages.fetch.mockRejectedValue(new Error('Missing permissions'));
     else {
       channel.messages.fetch.mockResolvedValue(new Map());
@@ -154,7 +160,7 @@ describe('Manage verification messages', () => {
     if (kind === 'no rules') db.getRulesByChannel.mockResolvedValue([]);
     if (kind === 'other server') channel.guild.id = 'other-guild';
     if (kind === 'voice channel') channel.type = ChannelType.GuildVoice;
-    if (kind === 'missing channel') interaction.options.getChannel.mockReturnValue(null);
+    if (kind === 'missing channel') channelInput = null;
     if (kind === 'missing server') interaction.guild = null;
     await handler.handle(interaction);
     expect(oldMessage.edit).not.toHaveBeenCalled();
@@ -163,7 +169,7 @@ describe('Manage verification messages', () => {
   });
 
   it.each([null, '', 'delete'])('requires a valid action before touching the database or channel (%s)', async action => {
-    interaction.options.getString.mockReturnValue(action);
+    chosenAction = action;
     await handler.handle(interaction);
     expect(db.getRulesByChannel).not.toHaveBeenCalled();
     expect(channel.messages.fetch).not.toHaveBeenCalled();
@@ -172,7 +178,7 @@ describe('Manage verification messages', () => {
   });
 
   it.each(['new', 'recover'])('requires existing rules before posting with action %s', async action => {
-    interaction.options.getString.mockReturnValue(action);
+    chosenAction = action;
     db.getRulesByChannel.mockResolvedValue([]);
     await handler.handle(interaction);
     expect(channel.send).not.toHaveBeenCalled();
@@ -195,7 +201,7 @@ describe('Manage verification messages', () => {
   });
 
   it('reports a failed new-message post without altering the original message', async () => {
-    interaction.options.getString.mockReturnValue('new');
+    chosenAction = 'new';
     channel.send.mockRejectedValue(new Error('Send failed'));
     await handler.handle(interaction);
     expect(oldMessage.edit).not.toHaveBeenCalled();
