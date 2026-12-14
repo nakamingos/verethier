@@ -35,7 +35,7 @@ function inputs(rule: VerifierRole) { return Object.fromEntries(ruleEditFields(r
 
 function editor() {
   const data = {
-    getAllSlugs: jest.fn().mockResolvedValue(['comrades', 'other']), getAttributeKeys: jest.fn().mockResolvedValue(['Category']),
+    getCatalogSlugs: jest.fn().mockResolvedValue(['comrades', 'other']), getAttributeKeys: jest.fn().mockResolvedValue(['Category']),
     getAllAttributeValues: jest.fn().mockResolvedValue(['Cosmic Oven-Lord', 'Rare'])
   };
   const nfts = { prepareRule: jest.fn().mockResolvedValue({ token_standard: 'erc1155', token_ids: ['1', '3'] }), validateTraits: jest.fn() };
@@ -96,12 +96,12 @@ describe('Rule edit validation', () => {
     expect(result).toMatchObject({ slug: 'comrades', attribute_value: 'Cosmic Oven-Lord', min_items: 2 });
     expect(data.getAllAttributeValues).toHaveBeenCalledWith('Category', 'comrades');
     await expect(service.prepare(base, { ...inputs(base), slug: 'comrades,other', attribute_key: 'Category' })).rejects.toThrow('one collection per rule');
-    await expect(service.prepare(base, { ...inputs(base), slug: 'missing' })).rejects.toThrow('does not exist');
+    await expect(service.prepare(base, { ...inputs(base), slug: 'missing' })).rejects.toThrow("isn't a known Ethscriptions collection");
     await expect(service.prepare(base, { ...inputs(base), attribute_value: 'Rare' })).rejects.toThrow('without specifying');
   });
   it('saves canonical Ethscription criteria and preserves role names and trait spacing', async () => {
     const { editor: service, data } = editor();
-    data.getAllSlugs.mockResolvedValue(['Pizza-Comrades']);
+    data.getCatalogSlugs.mockResolvedValue(['Pizza-Comrades']);
     data.getAttributeKeys.mockResolvedValue(['EyeColor']);
     data.getAllAttributeValues.mockResolvedValue(['Gold Crown']);
     const result = await service.prepare({...base, role_name: 'Gold Crown Holders'}, {...inputs(base), slug: ' PIZZA   COMRADES ', attribute_key: ' eyecolor ', attribute_value: ' gold crown '});

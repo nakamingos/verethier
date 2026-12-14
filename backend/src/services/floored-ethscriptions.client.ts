@@ -9,6 +9,9 @@ const reads = new AsyncSemaphore(4);
 const PAGE_SIZE = 100;
 const MAX_PAGES = 100;
 const READ_BUDGET_MS = 20_000;
+const SLUG = /^[a-z0-9][a-z0-9._-]{0,99}$/;
+const CATALOG_PAGE = 50;
+const CATALOG_MAX_PAGES = 40;
 const object = (value: unknown): value is Record<string, any> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
 
@@ -30,8 +33,12 @@ export class FlooredEthscriptionsClient {
       !['ALL', 'all-collections'].includes(slug);
   }
 
-  async inventory(wallets: string[], slug: string): Promise<EthscriptionAsset[]> {
-    if (!this.supportsCollection(slug)) throw new FlooredReadError('unsupported_collection');
+  /**
+   * A wallet's Ethscriptions in one collection, or every Ethscription it holds
+   * when `slug` is null (for ALL rules; those items carry no collection or traits).
+   */
+  async inventory(wallets: string[], slug: string | null): Promise<EthscriptionAsset[]> {
+    if (slug === null ? !this.apiKey : !this.supportsCollection(slug)) throw new FlooredReadError('unsupported_collection');
     if (!wallets.every(wallet => ADDRESS.test(wallet))) throw new FlooredReadError('invalid_wallet');
     const deadline = Date.now() + READ_BUDGET_MS;
     const result = new Map<string, EthscriptionAsset>();
@@ -41,15 +48,15 @@ export class FlooredEthscriptionsClient {
     return [...result.values()];
   }
 
-  private async walletInventory(wallet: string, slug: string, deadline: number): Promise<EthscriptionAsset[]> {
+  private async walletInventory(wallet: string, slug: string | null, deadline: number): Promise<EthscriptionAsset[]> {
     // Translate only outgoing requests; saved rules keep their original slug.
     // Small provider membership differences are accepted.
-    const providerSlug = ethscriptionCatalogSlug(slug);
+    const providerSlug = slug === null ? null : ethscriptionCatalogSlug(slug);
     const items = new Map<string, EthscriptionAsset>();
     let expectedTotal: number | undefined;
     for (let page = 0; page < MAX_PAGES; page++) {
       const offset = page * PAGE_SIZE;
-      const params = new URLSearchParams({ collection: providerSlug, limit: String(PAGE_SIZE), offset: String(offset) });
+      const params = new URLSearchParams({ ...(providerSlug ? { collection: providerSlug } : {}), limit: String(PAGE_SIZE), offset: String(offset) });
       const body = await this.request(`/accounts/${wallet}/ethscriptions?${params}`, deadline);
       const pagination = body.pagination;
       if (!Array.isArray(body.data) || body.data.length > PAGE_SIZE || !object(pagination) ||
@@ -63,8 +70,8 @@ export class FlooredEthscriptionsClient {
       }
       for (const row of body.data) {
         if (!object(row) || !HASH.test(row.transactionHash) || !ADDRESS.test(row.currentOwner) ||
-          typeof row.isEscrowed !== 'boolean' || !object(row.collectionItem) ||
-          row.collectionItem.collectionSlug !== providerSlug)
+          typeof row.isEscrowed !== 'boolean' ||
+          (providerSlug && (!object(row.collectionItem) || row.collectionItem.collectionSlug !== providerSlug)))
           throw new FlooredReadError('invalid_asset');
         const id = row.transactionHash.toLowerCase();
         if (items.has(id)) throw new FlooredReadError('duplicate_asset');
@@ -78,6 +85,10 @@ export class FlooredEthscriptionsClient {
             !(await this.knownMarkets()).includes(row.currentOwner.toLowerCase()))
             throw new FlooredReadError('ownership_mismatch');
         }
+        if (slug === null) {
+          items.set(id, { hashId: id, slug: 'ALL', attributes_new: null });
+          continue;
+        }
         const attributes = row.collectionItem.attributes;
         if (!object(attributes)) throw new FlooredReadError('missing_traits');
         items.set(id, { hashId: id, slug, attributes_new: { values: attributes } });
@@ -90,6 +101,43 @@ export class FlooredEthscriptionsClient {
         throw new FlooredReadError('incomplete_inventory');
     }
     throw new FlooredReadError('inventory_limit');
+  }
+
+  /** Every collection Floored lists, as slug and display name. */
+  async collections(): Promise<{ slug: string; name: string }[]> {
+    const deadline = Date.now() + READ_BUDGET_MS;
+    const result = new Map<string, string>();
+    for (let page = 0; page < CATALOG_MAX_PAGES; page++) {
+      const offset = page * CATALOG_PAGE;
+      const body = await this.request(`/collections?limit=${CATALOG_PAGE}&offset=${offset}`, deadline);
+      const pagination = body.pagination;
+      if (!Array.isArray(body.data) || !object(pagination) || pagination.offset !== offset || typeof pagination.hasMore !== 'boolean')
+        throw new FlooredReadError('invalid_pagination');
+      for (const row of body.data) {
+        if (!object(row) || typeof row.slug !== 'string' || !SLUG.test(row.slug)) throw new FlooredReadError('invalid_collection');
+        const name = typeof row.name === 'string' && row.name.trim() ? row.name.trim().slice(0, 100) : row.slug;
+        result.set(row.slug, name);
+      }
+      if (!pagination.hasMore) return [...result].map(([slug, name]) => ({ slug, name }));
+      if (!body.data.length) throw new FlooredReadError('incomplete_catalog');
+    }
+    throw new FlooredReadError('catalog_limit');
+  }
+
+  /** A collection's trait categories and values, with item counts. */
+  async traits(slug: string): Promise<{ key: string; values: { value: string; count: number }[] }[]> {
+    const providerSlug = ethscriptionCatalogSlug(slug);
+    if (!this.supportsCollection(providerSlug) || !SLUG.test(providerSlug)) throw new FlooredReadError('unsupported_collection');
+    const body = await this.request(`/collections/${encodeURIComponent(providerSlug)}/traits`, Date.now() + READ_BUDGET_MS);
+    if (!Array.isArray(body.data)) throw new FlooredReadError('invalid_traits');
+    return body.data.map(row => {
+      if (!object(row) || typeof row.category !== 'string' || !Array.isArray(row.values)) throw new FlooredReadError('invalid_traits');
+      return { key: row.category, values: row.values.map(item => {
+        if (!object(item) || !['string', 'number', 'boolean'].includes(typeof item.value) || !Number.isSafeInteger(item.itemCount))
+          throw new FlooredReadError('invalid_traits');
+        return { value: String(item.value), count: item.itemCount };
+      }) };
+    });
   }
 
   /** Floored's marketplace-contract list, read by the scheduled refresh. */

@@ -51,7 +51,7 @@ const mockDiscordService = {
 };
 
 const mockDataService = {
-  getAllSlugs: jest.fn(),
+  getCatalogSlugs: jest.fn(),
   getAttributeKeys: jest.fn(),
   getAllAttributeValues: jest.fn(),
 };
@@ -152,11 +152,11 @@ describe('AddRuleHandler', () => {
     mockNftService.validateTraits.mockReset().mockResolvedValue(undefined);
     
     // Setup default mock return values
-    mockDataService.getAllSlugs.mockResolvedValue(['test-collection', 'another-collection', 'example-slug']);
+    mockDataService.getCatalogSlugs.mockResolvedValue(['test-collection', 'another-collection', 'example-slug']);
   });
 
   it('saves canonical collection/trait spelling when creation input uses spaces and different case', async () => {
-    mockDataService.getAllSlugs.mockResolvedValue(['Pizza-Comrades']);
+    mockDataService.getCatalogSlugs.mockResolvedValue(['Pizza-Comrades']);
     mockDataService.getAttributeKeys.mockResolvedValue(['EyeColor']);
     mockDataService.getAllAttributeValues.mockResolvedValue(['Gold Crown']);
     const values = {role: 'Gold Crown Holders', slug: ' PIZZA   COMRADES ', attribute_key: ' eyecolor ', attribute_value: ' gold crown '};
@@ -521,7 +521,7 @@ describe('AddRuleHandler', () => {
       expect(interaction.options.getString).not.toHaveBeenCalledWith('asset_type');
       expect(mockOrdinalsService.prepareRule).toHaveBeenCalledWith('pizza-comrades');
       expect(mockNftService.prepareRule).not.toHaveBeenCalled();
-      expect(mockDataService.getAllSlugs).not.toHaveBeenCalled();
+      expect(mockDataService.getCatalogSlugs).not.toHaveBeenCalled();
       expect(mockDbService.checkForExactDuplicateRule).toHaveBeenCalledWith('guild-id', 'channel-id', 'pizza-comrades', 'ALL', 'ALL', 10, 'role-id', fields);
       expect(mockDbService.addRoleMapping).toHaveBeenCalledWith('guild-id', 'Guild', 'channel-id', 'verify', 'pizza-comrades', 'role-id', 'Holder', 'ALL', 'ALL', 10, fields);
       expect(mockDuplicateRuleConfirmationHandler.createRuleInfoFields).toHaveBeenCalledWith(expect.objectContaining(fields));
@@ -593,7 +593,7 @@ describe('AddRuleHandler', () => {
       provider.prepareInscriptionRule.mockResolvedValue({asset_type: assetType, slug: null, inscription_criteria: {kind: 'ids', ids: [selectedId]}});
       const result = await (handler as any).validateInputParams(interactionFor({inscription_ids: selectedId, label: '  Gold Crown Specials  '}), assetType);
       expect(result.assetFields).toMatchObject({rule_label: 'Gold Crown Specials', slug: null});
-      expect(mockDataService.getAllSlugs).not.toHaveBeenCalled();
+      expect(mockDataService.getCatalogSlugs).not.toHaveBeenCalled();
       const invalid = interactionFor({label: 'a'.repeat(101)});
       await (handler as any).validateInputParams(invalid, assetType);
       expect(invalid.editReply).toHaveBeenCalledWith({content: expect.stringContaining('100 characters')});
@@ -618,7 +618,7 @@ describe('AddRuleHandler', () => {
       await handler.handle(interaction, assetType);
       expect(interaction.options.getString).not.toHaveBeenCalledWith('asset_type');
       expect(provider.prepareInscriptionRule).toHaveBeenCalledWith(criteria.ids[0], null, 1);
-      expect(mockDataService.getAllSlugs).not.toHaveBeenCalled();
+      expect(mockDataService.getCatalogSlugs).not.toHaveBeenCalled();
       expect(mockDbService.checkForExactDuplicateRule).toHaveBeenCalledWith('guild-id', 'channel-id', null, 'ALL', 'ALL', 1, 'role-id', fields);
       expect(mockDbService.addRoleMapping).toHaveBeenCalledWith('guild-id', 'Guild', 'channel-id', 'verify', null, 'role-id', 'Special', 'ALL', 'ALL', 1, fields);
       expect(mockRuleConfirmationHandler.storeConfirmationData).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ ruleId: 12, slug: null }));
@@ -675,7 +675,7 @@ describe('AddRuleHandler', () => {
       await handler.handle(interaction, 'nft');
       expect(interaction.options.getString).not.toHaveBeenCalledWith('asset_type');
       expect(mockNftService.prepareRule).toHaveBeenCalledWith(fields.contract_address, '0-1', 'Example', 1);
-      expect(mockDataService.getAllSlugs).not.toHaveBeenCalled();
+      expect(mockDataService.getCatalogSlugs).not.toHaveBeenCalled();
       expect(mockDbService.checkForExactDuplicateRule).toHaveBeenCalledWith('guild-id', 'channel-id', 'ALL', 'ALL', 'ALL', 2, 'role-id', fields);
       expect(mockDbService.addRoleMapping).toHaveBeenCalledWith('guild-id', 'Guild', 'channel-id', 'verify', 'ALL', 'role-id', 'Holder', 'ALL', 'ALL', 2, fields);
       expect(mockDuplicateRuleConfirmationHandler.createRuleInfoFields).toHaveBeenCalledWith(expect.objectContaining(fields));
@@ -764,7 +764,7 @@ describe('AddRuleHandler', () => {
       const result = await (handler as any).validateInputParams(input, 'erc20');
       expect(mockTokenService.prepareRule).toHaveBeenCalledWith(token.contract_address, '0.5', 4663);
       expect(result).toMatchObject({ slug: null, attributeKey: 'ALL', attributeValue: 'ALL', minItems: null, assetFields: token });
-      expect(mockDataService.getAllSlugs).not.toHaveBeenCalled();
+      expect(mockDataService.getCatalogSlugs).not.toHaveBeenCalled();
       expect(mockNftService.prepareRule).not.toHaveBeenCalled();
     });
     it.each([{ min_balance: null }, { slug: 'collection' }, { attribute_key: 'Trait' }, { token_ids: '1' }, { inscription_numbers: '1' }])('rejects missing amounts or mixed asset options: %s', async extra => {
@@ -778,9 +778,9 @@ describe('AddRuleHandler', () => {
 
 describe('single collection setup validation', () => {
   it('rejects comma-separated slugs before querying collection or attribute suggestions', async () => {
-    const data = { getAllSlugs: jest.fn() };
+    const data = { getCatalogSlugs: jest.fn() };
     const result = await validateEthscriptionCriteria(data as any, 'comrades,other', 'ALL', 'ALL');
     expect(result).toEqual({ isValid: false, message: expect.stringContaining('one collection per rule') });
-    expect(data.getAllSlugs).not.toHaveBeenCalled();
+    expect(data.getCatalogSlugs).not.toHaveBeenCalled();
   });
 });

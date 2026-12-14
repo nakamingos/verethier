@@ -17,6 +17,18 @@ export class IncompleteEthscriptionTraitsError extends Error {
   }
 }
 
+/**
+ * Every Ethscription a wallet holds couldn't be read, so `ids` is only a partial
+ * count: enough to pass a rule, never proof that a member falls short.
+ */
+export class IncompleteEthscriptionInventoryError extends IncompleteEthscriptionTraitsError {
+  constructor(ids: string[]) {
+    super(ids, 0);
+    this.message = 'Every held Ethscription could not be read; only a partial count is available.';
+    this.name = "IncompleteEthscriptionInventoryError";
+  }
+}
+
 /** Resolve only the queried traits; opaque unrelated fields cannot invalidate a match. */
 export function matchEthscriptionTraits(
   values: unknown,

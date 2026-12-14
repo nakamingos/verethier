@@ -7,6 +7,14 @@ export function ethscriptionCatalogSlug(slug: string): string {
   return ETHSCRIPTION_SLUG_ALIASES[slug] || slug;
 }
 
+/**
+ * The slug Bouncer saves for a catalog collection. Existing rules keep their saved
+ * spelling, so a catalog rename doesn't create a second slug for one collection.
+ */
+export function savedEthscriptionSlug(slug: string): string {
+  return Object.entries(ETHSCRIPTION_SLUG_ALIASES).find(([, catalog]) => catalog === slug)?.[0] || slug;
+}
+
 export function normalizeCollectionSlug(value?: string | null): string {
   return (value ?? '').trim().toLowerCase().replace(/\s+/gu, '-');
 }

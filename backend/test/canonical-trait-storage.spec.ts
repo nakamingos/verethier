@@ -128,7 +128,7 @@ describe('Canonical trait storage without legacy columns', () => {
   });
   it('keeps simple Discord edits while persisting the canonical filter', async () => {
     const data: any = {
-      getAllSlugs: async () => ['comrades'],
+      getCatalogSlugs: async () => ['comrades'],
       getAttributeKeys: async () => ['Hat'],
       getAllAttributeValues: async () => ['Crown', 'Cap'],
     };

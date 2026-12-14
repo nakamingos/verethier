@@ -96,3 +96,49 @@ describe('Floored Ethscriptions collection reads', () => {
     await expect(client.inventory([wallet, market], slug)).rejects.toThrow('http_503');
   });
 });
+
+describe('Floored unfiltered inventory, catalog and traits', () => {
+  let client: FlooredEthscriptionsClient;
+  let fetchMock: jest.SpyInstance;
+  beforeEach(() => { client = new FlooredEthscriptionsClient('synthetic-key', async () => [market]); fetchMock = jest.spyOn(global, 'fetch'); });
+  afterEach(() => jest.restoreAllMocks());
+  const bare = (i: number, extra = {}) => ({ transactionHash: '0x' + i.toString(16).padStart(64, '0'), currentOwner: wallet,
+    previousOwner: wallet, isEscrowed: false, ...extra });
+
+  it('lists every Ethscription without a collection filter, including market listings', async () => {
+    fetchMock.mockResolvedValue(response(page([bare(1), bare(2, { currentOwner: market, isEscrowed: true })])));
+    const result = await client.inventory([wallet], null);
+    expect(new URL(fetchMock.mock.calls[0][0]).searchParams.has('collection')).toBe(false);
+    expect(result).toEqual([
+      { hashId: bare(1).transactionHash, slug: 'ALL', attributes_new: null },
+      { hashId: bare(2).transactionHash, slug: 'ALL', attributes_new: null },
+    ]);
+  });
+
+  it('refuses an unfiltered listing held by an unknown contract and needs a key', async () => {
+    fetchMock.mockResolvedValue(response(page([bare(1, { currentOwner: '0x' + '9'.repeat(40) })])));
+    await expect(client.inventory([wallet], null)).rejects.toThrow('ownership_mismatch');
+    await expect(new FlooredEthscriptionsClient().inventory([wallet], null)).rejects.toThrow('unsupported_collection');
+  });
+
+  it('reads every catalog page and uses the slug when a name is missing', async () => {
+    fetchMock
+      .mockResolvedValueOnce(response({ data: [{ slug: 'nakamingos', name: 'Nakamingos' }], pagination: { limit: 50, offset: 0, hasMore: true, total: 2 } }))
+      .mockResolvedValueOnce(response({ data: [{ slug: 'dysto-phunks', name: '' }], pagination: { limit: 50, offset: 50, hasMore: false, total: 2 } }));
+    expect(await client.collections()).toEqual([{ slug: 'nakamingos', name: 'Nakamingos' }, { slug: 'dysto-phunks', name: 'dysto-phunks' }]);
+    expect(fetchMock.mock.calls[1][0]).toContain('offset=50');
+  });
+
+  it('rejects malformed catalog rows', async () => {
+    fetchMock.mockResolvedValue(response({ data: [{ slug: '../x' }], pagination: { limit: 50, offset: 0, hasMore: false } }));
+    await expect(client.collections()).rejects.toThrow('invalid_collection');
+  });
+
+  it('reads traits under the catalog name and validates them', async () => {
+    fetchMock.mockResolvedValueOnce(response({ data: [{ category: 'Type', itemCount: 3, values: [{ value: 'Gold', itemCount: 2 }, { value: 7, itemCount: 1 }] }] }));
+    expect(await client.traits('comrades-otd')).toEqual([{ key: 'Type', values: [{ value: 'Gold', count: 2 }, { value: '7', count: 1 }] }]);
+    expect(fetchMock.mock.calls[0][0]).toContain('/collections/comrades-of-the-dead/traits');
+    fetchMock.mockResolvedValueOnce(response({ data: [{ category: 'Type', values: [{ value: {}, itemCount: 1 }] }] }));
+    await expect(client.traits('nakamingos')).rejects.toThrow('invalid_traits');
+  });
+});

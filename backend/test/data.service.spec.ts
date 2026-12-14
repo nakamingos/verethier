@@ -1,4 +1,5 @@
 import { FlooredEthscriptionsClient } from '../src/services/floored-ethscriptions.client';
+import { IncompleteEthscriptionInventoryError } from '../src/utils/ethscription-traits.util';
 import { Logger } from '@nestjs/common';
 import { EthscriptionDataUnavailableError } from '../src/utils/ethscription-data-error.util';
 import { IncompleteEthscriptionTraitsError } from '../src/utils/ethscription-traits.util';
@@ -360,6 +361,77 @@ describe('DataService', () => {
     await expect(service.getAllSlugs()).rejects.toThrow('timeout');
   });
 
+
+  describe('ALL rules and the collection catalog', () => {
+    const configured = () => jest.spyOn(FlooredEthscriptionsClient.prototype, 'configured', 'get').mockReturnValue(true);
+
+    it('counts every Ethscription through Floored for an ALL rule', async () => {
+      configured();
+      const read = jest.spyOn(FlooredEthscriptionsClient.prototype, 'inventory').mockResolvedValue([
+        { hashId: 'A', slug: 'ALL', attributes_new: null }, { hashId: 'b', slug: 'ALL', attributes_new: null },
+      ]);
+      expect(await service.matchingAssetIdsWithCriteria('0xWallet')).toEqual(['a', 'b']);
+      expect(read).toHaveBeenCalledWith(['0xwallet'], null);
+      expect(mockSupabase.from).not.toHaveBeenCalled();
+    });
+
+    it('reports the marketplace count as partial when Floored fails for an ALL rule', async () => {
+      configured();
+      jest.spyOn(FlooredEthscriptionsClient.prototype, 'inventory').mockRejectedValue(new Error('provider unavailable'));
+      queueInventory({ data: [{ hashId: 'a', slug: 'nakamingos' }], error: null }, false);
+      const error = await service.matchingAssetIdsWithCriteria('wallet').catch(e => e);
+      expect(error).toBeInstanceOf(IncompleteEthscriptionInventoryError);
+      expect([...error.matchingAssets.keys()]).toEqual(['a']);
+    });
+
+    it('keeps ALL rules with traits on the marketplace database', async () => {
+      configured();
+      const read = jest.spyOn(FlooredEthscriptionsClient.prototype, 'inventory');
+      queueInventory({ data: [{ hashId: 'a', slug: 'nakamingos', attributes_new: { values: { Type: 'Gold' } } }], error: null });
+      expect(await service.checkAssetOwnershipWithCriteria('wallet', 'ALL', 'Type', 'Gold', 1)).toBe(1);
+      expect(read).not.toHaveBeenCalled();
+    });
+
+    function loadCatalog() {
+      configured();
+      jest.spyOn(FlooredEthscriptionsClient.prototype, 'collections').mockResolvedValue([
+        { slug: 'comrades-of-the-dead', name: 'Comrades of the Dead' }, { slug: 'dysto-phunks', name: 'Dysto Phunks' },
+      ]);
+      queueQuery({ data: [{ slug: 'comrades-of-the-dead', name: 'Comrades of the Dead' }, { slug: 'letterpunks', name: 'Letterpunks' }], error: null });
+    }
+
+    it('merges Floored and marketplace collections under the saved slug', async () => {
+      loadCatalog();
+      expect(await service.ethscriptionCatalog()).toEqual([
+        { slug: 'comrades-otd', name: 'Comrades of the Dead' },
+        { slug: 'dysto-phunks', name: 'Dysto Phunks' },
+        { slug: 'letterpunks', name: 'Letterpunks' },
+      ]);
+      expect(await service.getCatalogSlugs()).toEqual(['all-collections', 'comrades-otd', 'dysto-phunks', 'letterpunks']);
+      expect(mockSupabase.from).toHaveBeenCalledTimes(1);
+    });
+
+    it('uses the marketplace list alone while Floored is unavailable', async () => {
+      configured();
+      jest.spyOn(FlooredEthscriptionsClient.prototype, 'collections').mockRejectedValue(new Error('down'));
+      queueQuery({ data: [{ slug: 'letterpunks', name: 'Letterpunks' }], error: null });
+      expect(await service.getCatalogSlugs()).toEqual(['all-collections', 'letterpunks']);
+    });
+
+    it('suggests traits from Floored only for collections the marketplace lacks', async () => {
+      loadCatalog();
+      const traits = jest.spyOn(FlooredEthscriptionsClient.prototype, 'traits').mockResolvedValue([
+        { key: 'Type', values: [{ value: 'Common', count: 90 }, { value: 'Rare', count: 2 }] }, { key: 'Eyes', values: [] },
+      ]);
+      expect(await service.getAttributeKeys('dysto-phunks')).toEqual(['Eyes', 'Type']);
+      expect(await service.getAttributeValues('type', 'dysto-phunks')).toEqual(['Rare (2×)', 'Common (90×)']);
+      expect(await service.getAllAttributeValues('Type', 'dysto-phunks')).toEqual(['Common', 'Rare']);
+      expect(traits).toHaveBeenCalledTimes(1);
+      queueQuery({ data: [{ values: { Hat: 'Gold' } }], error: null });
+      expect(await service.getAttributeKeys('letterpunks')).toEqual(['Hat']);
+      expect(traits).toHaveBeenCalledTimes(1);
+    });
+  });
 
   it('uses collection-scoped Floored traits without reading marketplace metadata', async () => {
     jest.spyOn(FlooredEthscriptionsClient.prototype, 'supportsCollection').mockReturnValue(true);

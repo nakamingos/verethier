@@ -1,6 +1,7 @@
 import {
   matchEthscriptionTraits,
   IncompleteEthscriptionTraitsError,
+  IncompleteEthscriptionInventoryError,
 } from "../src/utils/ethscription-traits.util";
 import { AssetOwnershipService } from "../src/services/asset-ownership.service";
 const c = (key: string, value: string) => ({ key, value });
@@ -161,5 +162,23 @@ describe("Incomplete trait evidence", () => {
     await expect(
       service.count(rule, ["0x1212121212121212121212121212121212121212"], { checks: new Map(), freshExport: true }),
     ).rejects.toBe(error);
+  });
+});
+
+describe("Partial ALL-rule counts", () => {
+  const rule: any = { asset_type: "ethscription", slug: "ALL", min_items: 2 };
+  const wallet = "0x1212121212121212121212121212121212121212";
+  const setup = (ids: string[]) => {
+    const error = new IncompleteEthscriptionInventoryError(ids);
+    return { error, service: new AssetOwnershipService({ checkAssetOwnershipWithCriteria: jest.fn().mockRejectedValue(error) } as any, {} as any) };
+  };
+  it("passes when the partial count already meets the minimum", async () => {
+    expect(await setup(["a", "b"]).service.count(rule, [wallet])).toBe(2n);
+  });
+  it("stays unavailable below the minimum and for fresh exports", async () => {
+    const short = setup(["a"]);
+    await expect(short.service.count(rule, [wallet])).rejects.toBe(short.error);
+    const enough = setup(["a", "b"]);
+    await expect(enough.service.count(rule, [wallet], { checks: new Map(), freshExport: true })).rejects.toBe(enough.error);
   });
 });
