@@ -223,7 +223,7 @@ export class DataService {
     // Collections only Floored lists take their name from the catalog.
     const missing = uniqueSlugs.filter(slug => !collectionNames[slug]?.name);
     if (missing.length) {
-      const catalog = await this.ethscriptionCatalog().catch(() => []);
+      const catalog: { slug: string; name: string }[] = await this.ethscriptionCatalog().catch(() => []);
       for (const slug of missing) {
         const name = catalog.find(entry => entry.slug === slug)?.name;
         if (name && name !== slug) collectionNames[slug] = { ...collectionNames[slug], name };
