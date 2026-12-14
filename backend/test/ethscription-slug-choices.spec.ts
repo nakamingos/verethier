@@ -18,15 +18,16 @@ describe('Ethscriptions slug suggestions', () => {
     expect(ethscriptionSlugChoices(catalog, '24px')).toEqual([{ name: '24px', value: '24px' }]);
   });
 
-  it('puts Mingo Mart collections first within each match group', () => {
+  it('puts collections in use first, then Mingo Mart, within each match group', () => {
     const mixed = [
       { slug: 'aardvarks', name: 'Aardvarks' },
       { slug: 'zebras', name: 'Zebras', marketplace: true },
       { slug: 'a-zebras', name: 'A Zebras' },
+      { slug: 'yaks', name: 'Yaks', inUse: true },
     ];
-    expect(ethscriptionSlugChoices(mixed, '').map(choice => choice.value)).toEqual(['zebras', 'a-zebras', 'aardvarks']);
+    expect(ethscriptionSlugChoices(mixed, '').map(choice => choice.value)).toEqual(['yaks', 'zebras', 'a-zebras', 'aardvarks']);
     expect(ethscriptionSlugChoices(mixed, 'zebra').map(choice => choice.value)).toEqual(['zebras', 'a-zebras']);
-    expect(ethscriptionSlugChoices(mixed, 'a').map(choice => choice.value)).toEqual(['a-zebras', 'aardvarks', 'zebras']);
+    expect(ethscriptionSlugChoices(mixed, 'a').map(choice => choice.value)).toEqual(['a-zebras', 'aardvarks', 'yaks', 'zebras']);
   });
 
   it('lists up to 25 collections by name when nothing is typed', () => {

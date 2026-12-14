@@ -55,7 +55,7 @@ export class DataService {
   private readonly markets: EthscriptionMarkets;
   private readonly floored: FlooredEthscriptionsClient;
 
-  constructor(@Optional() @Inject('SUPABASE_CLIENT') db?: SupabaseClient) {
+  constructor(@Optional() @Inject('SUPABASE_CLIENT') private readonly db?: SupabaseClient) {
     this.markets = new EthscriptionMarkets(db);
     this.floored = new FlooredEthscriptionsClient(EnvironmentConfig.FLOORED_API_KEY, () => this.markets.addresses());
   }
@@ -107,10 +107,20 @@ export class DataService {
 
   /**
    * Collections members can choose for Ethscriptions rules: Floored's catalog plus
-   * the marketplace's, under the slug Bouncer saves. Loaded in the background and
-   * kept for six hours; a failed source keeps its last good list and retries sooner.
+   * the marketplace's, under the slug Bouncer saves. Collections Bouncer rules use
+   * come first, then the marketplace's, then the rest of Floored's. The catalog is
+   * loaded in the background and kept for six hours (a failed source keeps its last
+   * good list and retries sooner); the in-use list is kept for five minutes.
    */
   async ethscriptionCatalog(): Promise<EthscriptionCatalogEntry[]> {
+    const [entries, inUse] = await Promise.all([this.catalogEntries(), this.slugsInUse()]);
+    const tier = (entry: EthscriptionCatalogEntry) => (inUse.has(entry.slug) ? 0 : entry.marketplace ? 1 : 2);
+    return entries
+      .map(entry => (inUse.has(entry.slug) ? { ...entry, inUse: true } : entry))
+      .sort((a, b) => tier(a) - tier(b) || a.slug.localeCompare(b.slug));
+  }
+
+  private async catalogEntries(): Promise<EthscriptionCatalogEntry[]> {
     if (this.catalog && this.catalog.expires > Date.now()) return this.catalog.entries;
     if (!this.catalogLoad) {
       this.catalogLoad = this.loadCatalog().finally(() => { this.catalogLoad = undefined; });
@@ -118,6 +128,39 @@ export class DataService {
     }
     if (this.catalog) return this.catalog.entries; // Serve the previous list while refreshing.
     return this.catalogLoad;
+  }
+
+  private inUse?: { slugs: Set<string>; expires: number };
+  private inUseLoad?: Promise<Set<string>>;
+
+  /** Ethscriptions collections saved on any Bouncer rule; empty when unreadable. */
+  private async slugsInUse(): Promise<Set<string>> {
+    if (this.inUse && this.inUse.expires > Date.now()) return this.inUse.slugs;
+    if (!this.inUseLoad) {
+      this.inUseLoad = this.loadSlugsInUse().finally(() => { this.inUseLoad = undefined; });
+    }
+    if (this.inUse) return this.inUse.slugs; // Serve the previous list while refreshing.
+    return this.inUseLoad;
+  }
+
+  private async loadSlugsInUse(): Promise<Set<string>> {
+    const slugs = new Set<string>();
+    try {
+      if (!this.db) return slugs;
+      for (let offset = 0; ; offset += 1000) {
+        const { data, error } = await this.db.from('verifier_rules').select('slug')
+          .eq('asset_type', 'ethscription').order('id').range(offset, offset + 999);
+        if (error || !Array.isArray(data)) throw new Error('Rule collections could not be read.');
+        for (const row of data) if (typeof row.slug === 'string' && row.slug) slugs.add(ethscriptionCatalogSlug(row.slug));
+        if (data.length < 1000) break;
+      }
+      this.inUse = { slugs, expires: Date.now() + 5 * 60_000 };
+      return slugs;
+    } catch {
+      this.logger.warn('Ethscriptions catalog: rule collections unavailable');
+      if (this.inUse) this.inUse.expires = Date.now() + 60_000;
+      return this.inUse?.slugs ?? slugs;
+    }
   }
 
   /** Slugs accepted for Ethscriptions rules, including the ALL choice. */
@@ -144,10 +187,8 @@ export class DataService {
     for (const entry of [...(fromFloored || []), ...(fromMarketplace || [])])
       names.set(ethscriptionCatalogSlug(entry.slug), names.get(ethscriptionCatalogSlug(entry.slug)) || entry.name);
     const inMarketplace = new Set((fromMarketplace || []).map(entry => ethscriptionCatalogSlug(entry.slug)));
-    // Mingo Mart collections come first, then the rest of Floored's catalog.
     const entries: EthscriptionCatalogEntry[] = [...names]
-      .map(([slug, name]) => (inMarketplace.has(slug) ? { slug, name, marketplace: true } : { slug, name }))
-      .sort((a, b) => Number(!a.marketplace) - Number(!b.marketplace) || a.slug.localeCompare(b.slug));
+      .map(([slug, name]) => (inMarketplace.has(slug) ? { slug, name, marketplace: true } : { slug, name }));
     const complete = floored.status === 'fulfilled' && marketplace.status === 'fulfilled';
     this.catalog = {
       entries,
