@@ -30,7 +30,8 @@ describe('Manage verification messages', () => {
       send: jest.fn().mockResolvedValue({ id: 'new-message' })
     };
     interaction = {
-      guild: { id: 'guild', channels: { cache: new Map([[CHANNEL_ID, channel]]), fetch: jest.fn().mockRejectedValue(new Error('Unknown Channel')) } },
+      guild: { id: 'guild', channels: { cache: new Map([[CHANNEL_ID, channel]]), fetch: jest.fn().mockRejectedValue(new Error('Unknown Channel')) },
+        members: { me: { permissionsIn: () => ({ has: () => true }) } } },
       deferred: false,
       options: { getString: jest.fn((key: string) => key === 'channel' ? channelInput : chosenAction) },
       deferReply: jest.fn().mockImplementation(async () => { interaction.deferred = true; }),

@@ -3,8 +3,9 @@ import { channelChoices, resolveChannelOption } from '../src/services/discord-co
 
 describe('Setup channel field', () => {
   const id = (n: number) => '1' + String(n).padStart(17, '0');
-  function guildWith(channels: any[]) {
-    const guild: any = { id: 'guild', channels: { cache: new Map(), fetch: jest.fn().mockRejectedValue(new Error('Unknown Channel')) } };
+  function guildWith(channels: any[], hidden: string[] = []) {
+    const guild: any = { id: 'guild', channels: { cache: new Map(), fetch: jest.fn().mockRejectedValue(new Error('Unknown Channel')) },
+      members: { me: { permissionsIn: (channel: any) => ({ has: () => !hidden.includes(channel.id) }) } } };
     for (const channel of channels) guild.channels.cache.set(channel.id, { guild, position: 0, ...channel });
     return guild;
   }
@@ -39,6 +40,18 @@ describe('Setup channel field', () => {
     expect(choices).toHaveLength(25);
     expect(choices.some(choice => choice.value === id(6))).toBe(false);
     expect(choices.every(choice => choice.name.length <= 100)).toBe(true);
+  });
+
+  it('leaves out channels Bouncer cannot view and refuses them when pasted', async () => {
+    const guild = guildWith([...channels(), { id: id(7), name: '___hidden___', type: ChannelType.GuildText, parent: admin, position: 2 }], [id(7), id(2)]);
+    const choices = channelChoices(guild, '', new Set()).map(choice => choice.value);
+    expect(choices).not.toContain(id(7));
+    expect(choices).not.toContain(id(2));
+    expect(await resolve(guild, id(2))).toEqual({ error: expect.stringContaining("Bouncer can't view that channel") });
+    expect(await resolve(guild, 'mods-only')).toEqual({ error: expect.stringContaining('not found') });
+    const noBot = guildWith(channels());
+    noBot.members.me = null;
+    expect(channelChoices(noBot, '', new Set())).toEqual([]);
   });
 
   const resolve = (guild: any, input: string | null, types?: ChannelType[]) =>
