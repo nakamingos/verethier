@@ -16,21 +16,30 @@ function walletFixture() {
     const evm = { verify: jest.fn().mockResolvedValue({}) };
     const bitcoin = { verify: jest.fn().mockResolvedValue({ address: 'bc1p-test-proof', context }) };
     const solana = { verify: jest.fn().mockResolvedValue({ address: 'CaseSensitiveSolanaProof', context }) };
-    const wallet = new WalletService(nonces as any, addresses as any, { getUser: jest.fn() } as any, { reverifyUser: jest.fn() } as any, blocks as any, bitcoin as any, privacy as any, evm as any, solana as any);
-    return { wallet, nonces, blocks, addresses, privacy, evm, bitcoin, solana, context };
+    const tezos = { verify: jest.fn().mockResolvedValue({ address: 'tz1VQA4RP4fLjEEMW2FR4pE9kAg5abb5h5GL', context }) };
+    const wallet = new WalletService(nonces as any, addresses as any, { getUser: jest.fn() } as any, { reverifyUser: jest.fn() } as any, blocks as any, bitcoin as any, privacy as any, evm as any, solana as any, tezos as any);
+    return { wallet, nonces, blocks, addresses, privacy, evm, bitcoin, solana, tezos, context };
 }
 describe('Signed blocked verification activity', () => {
-    it.each(['evm', 'bitcoin', 'solana'] as const)('records a verified %s proof with trusted source and channel before returning the block', async (walletType) => {
+    it.each(['evm', 'bitcoin', 'solana', 'tezos'] as const)('records a verified %s proof with trusted source and channel before returning the block', async (walletType) => {
         const f = walletFixture();
         await expect(f.wallet.verifySignature({ ...data, walletType, chainId: walletType === 'evm' ? 8453 : undefined }, 'private-signature')).rejects.toThrow(WALLET_BLOCKED);
-        const verifier = walletType === 'evm' ? f.evm : walletType === 'bitcoin' ? f.bitcoin : f.solana;
-        const expected = walletType === 'evm' ? address : walletType === 'bitcoin' ? 'bc1p-test-proof' : 'CaseSensitiveSolanaProof';
+        const verifier = walletType === 'evm' ? f.evm : walletType === 'bitcoin' ? f.bitcoin : walletType === 'solana' ? f.solana : f.tezos;
+        const expected = walletType === 'evm' ? address : walletType === 'bitcoin' ? 'bc1p-test-proof' : walletType === 'solana' ? 'CaseSensitiveSolanaProof' : 'tz1VQA4RP4fLjEEMW2FR4pE9kAg5abb5h5GL';
         expect(f.blocks.recordBlockedVerification).toHaveBeenCalledWith({ userId: user, serverId: server, address: expected, walletType, source: 'portal', channelId: 'trusted-channel', ...(walletType === 'evm' ? { chainId: 8453 } : {}) });
         expect(verifier.verify.mock.invocationCallOrder[0]).toBeLessThan(f.blocks.recordBlockedVerification.mock.invocationCallOrder[0]);
         expect(f.addresses.addUserAddress).not.toHaveBeenCalled();
         expect(f.privacy.choose).not.toHaveBeenCalled();
         if (walletType === 'evm')
             expect(f.nonces.consumeNonce).not.toHaveBeenCalled();
+    });
+    it('saves an allowed Tezos proof as a Tezos wallet with its trusted activity', async () => {
+        const f = walletFixture();
+        f.blocks.assertAllowed.mockResolvedValue(undefined);
+        const result = await f.wallet.verifySignature({ ...data, walletType: 'tezos', chainId: undefined }, 'signature');
+        expect(result.address).toBe('tz1VQA4RP4fLjEEMW2FR4pE9kAg5abb5h5GL');
+        expect(f.addresses.addUserAddress).toHaveBeenCalledWith(user, 'tz1VQA4RP4fLjEEMW2FR4pE9kAg5abb5h5GL', null, 'tezos',
+            expect.objectContaining({ walletType: 'tezos', source: 'portal', channelId: 'trusted-channel', serverId: server }));
     });
     it('records Discord context without trusting client-supplied source fields', async () => {
         const f = walletFixture();

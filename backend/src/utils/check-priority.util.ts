@@ -15,9 +15,10 @@ export function checkFamily(rule: Partial<VerifierRole>): string {
 }
 
 /** Interactive tabs select a wallet family, not every saved wallet in the account. */
-export function interactiveWalletFamilies(walletType: 'evm' | 'bitcoin' | 'solana'): ReadonlySet<string> {
+export function interactiveWalletFamilies(walletType: 'evm' | 'bitcoin' | 'solana' | 'tezos'): ReadonlySet<string> {
+  // Tezos has no check family until Tezos rules ship, so a Tezos proof checks nothing else.
   return new Set(walletType === 'bitcoin' ? ['stamps','ordinals']
-    : walletType === 'solana' ? ['solana'] : ['ethereum','robinhood','base','ethscriptions']);
+    : walletType === 'solana' ? ['solana'] : walletType === 'tezos' ? ['tezos'] : ['ethereum','robinhood','base','ethscriptions']);
 }
 export function ruleMatchesWalletScope(rule: Partial<VerifierRole>, families?: ReadonlySet<string>): boolean {
   return !families || families.has(checkFamily(rule));

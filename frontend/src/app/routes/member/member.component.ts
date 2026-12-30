@@ -1,4 +1,5 @@
 import { SolanaWalletService } from '@/services/solana-wallet.service';
+import { TezosWalletService } from '@/services/tezos-wallet.service';
 import { PrivacyChoicesComponent } from '@/components/privacy-choices/privacy-choices.component';
 import { privacyChoiceDraft } from '@/utils/privacy-choice.util';
 import { evmNetworkLabel } from '@/utils/evm-network.util';
@@ -44,7 +45,7 @@ interface Community {
 interface LinkFlow {
   id: string;
   address: string;
-  walletType: 'evm' | 'bitcoin' | 'solana';
+  walletType: 'evm' | 'bitcoin' | 'solana' | 'tezos';
   challenge: any;
   expiresAt: string;
 }
@@ -52,13 +53,13 @@ interface Account {
   communitiesUnavailable?: boolean;
   wallets: Array<{
     address: string;
-    wallet_type: 'evm' | 'bitcoin' | 'solana';
+    wallet_type: 'evm' | 'bitcoin' | 'solana' | 'tezos';
     last_verified_at: string;
     communities?: Array<{server_id: string; source: 'legacy' | 'verification' | 'member'; enabled: boolean; shared_at: string}>;
     checking?: Array<{server_id: string; server_name: string; network: string; network_name: string; empty_checked_at: string}>;
     evm_chain_ids?: number[] | null;
   }>;
-  capabilities?: {solana?: boolean};
+  capabilities?: {solana?: boolean; tezos?: boolean};
   communities: Community[];
   counts: { wallets: number; communities: number; roles: number };
   actions: Array<{
@@ -96,6 +97,7 @@ export class MemberComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router);
   readonly solana = inject(SolanaWalletService);
+  readonly tezos = inject(TezosWalletService);
   readonly bitcoin = inject(BitcoinWalletService);
   private evm?: WalletService;
   private evmAddress = '';
@@ -142,6 +144,7 @@ export class MemberComponent {
     { value: 'unisat', label: 'Bitcoin · UniSat' },
     { value: 'manual', label: 'Bitcoin · Other wallet' },
     ...(this.data?.capabilities?.solana ? [{value:'solana',label:'Solana'}] : []),
+    ...(this.data?.capabilities?.tezos ? [{value:'tezos',label:'Tezos'}] : []),
   ];}
   get user() {
     return this.session.user;
@@ -164,6 +167,7 @@ export class MemberComponent {
     return (this.data?.wallets || []).filter(wallet => this.walletSharing(wallet) || community.channels.some(channel => channel.rules.some(rule => {
       if (wallet.wallet_type === 'bitcoin') return ['ordinal','stamp','counterparty'].includes(rule.asset);
       if (wallet.wallet_type === 'solana') return ['solana_nft','solana_token'].includes(rule.asset);
+      if (wallet.wallet_type === 'tezos') return ['tezos_nft','tezos_token'].includes(rule.asset);
       return ['ethscription','nft','erc20'].includes(rule.asset) &&
         (!wallet.evm_chain_ids?.length || wallet.evm_chain_ids.includes(rule.asset==='ethscription'?1:rule.network || 1));
     })));
@@ -203,6 +207,7 @@ export class MemberComponent {
       this.transferProof = null;
     });
     this.solana.address$.pipe(takeUntilDestroyed()).subscribe(address => {if(this.walletKind === 'solana') this.address = address || '';});
+    this.tezos.address$.pipe(takeUntilDestroyed()).subscribe(address => { if (this.walletKind === 'tezos') this.address = address || ''; });
     this.bitcoin.address$.pipe(takeUntilDestroyed()).subscribe((address) => {
       if (['xverse', 'unisat', 'manual'].includes(this.walletKind)) this.address = address || '';
     });
@@ -314,6 +319,7 @@ export class MemberComponent {
     this.transferPending = false;
     this.bitcoin.disconnect();
     this.solana.disconnect();
+    void this.tezos.disconnect();
   }
   private evmWallet() {
     if (!this.evm) {
@@ -341,6 +347,7 @@ export class MemberComponent {
     this.error = '';
     try {
       if (this.walletKind === 'solana') await this.solana.connect(this.solanaWallet || undefined);
+      else if (this.walletKind === 'tezos') await this.tezos.connect();
       else if (this.walletKind === 'evm') await this.evmWallet().connect();
       else
         await this.bitcoin.connect(
@@ -362,6 +369,7 @@ export class MemberComponent {
         await this.evm?.disconnectWeb3();
         this.evmAddress = '';
       } else if (this.walletKind === 'solana') await this.solana.disconnectWallet();
+      else if (this.walletKind === 'tezos') await this.tezos.disconnect();
       else this.bitcoin.disconnect();
       this.address = '';
       this.linkFlow = null;
@@ -407,9 +415,11 @@ export class MemberComponent {
   async link() {
     await this.run(async () => {
       if (!this.address) throw new Error('Connect your wallet first.');
-      const walletType = this.walletKind === 'evm' ? 'evm' : this.walletKind === 'solana' ? 'solana' : 'bitcoin';
+      const walletType = this.walletKind === 'evm' ? 'evm' : this.walletKind === 'solana' ? 'solana' : this.walletKind === 'tezos' ? 'tezos' : 'bitcoin';
+      const publicKey = walletType === 'tezos' ? this.tezos.publicKey : null;
+      if (walletType === 'tezos' && !publicKey) throw new Error('Connect your Tezos wallet first.');
       const address =
-        walletType === 'solana' ? await this.solana.syncConnectedAccount() : walletType === 'bitcoin'
+        walletType === 'tezos' ? this.address : walletType === 'solana' ? await this.solana.syncConnectedAccount() : walletType === 'bitcoin'
           ? await this.bitcoin.syncConnectedAccount()
           : await this.evmWallet().syncConnectedAccount();
       const chainId = walletType === 'evm' ? await this.evmWallet().getSigningChainId() : undefined;
@@ -418,12 +428,14 @@ export class MemberComponent {
         (walletType === 'evm' && (this.linkFlow.challenge.domain.version !== '2' || this.linkFlow.challenge.domain.chainId !== chainId)) ||
         (walletType !== 'evm' && /^Discord (?:user|server|channel):/m.test(String(this.linkFlow.challenge))) ||
         this.linkFlow.walletType !== walletType || this.linkFlow.address !== (walletType === 'evm' ? address.toLowerCase() : walletType === 'bitcoin' ? canonicalBitcoinAddress(address) : address) ||
+        (walletType === 'tezos' && this.linkFlow.challenge?.publicKey !== publicKey) ||
         new Date(this.linkFlow.expiresAt).getTime() <= Date.now()
       )
         this.linkFlow = await this.api<LinkFlow>('/wallet-challenge', {
           address,
           walletType,
           ...(chainId ? { chainId } : {}),
+          ...(publicKey ? { publicKey } : {}),
         });
       const flow = this.linkFlow!;
       // A rolling deployment may briefly serve an older backend. Never forward
@@ -436,7 +448,10 @@ export class MemberComponent {
       const proof =
         walletType === 'evm'
           ? await this.evmWallet().signTypedMessage(flow.challenge)
-          : walletType === 'solana' ? await this.solana.signMessage(flow.address, flow.challenge) : await this.bitcoin.signMessage(flow.address, flow.challenge);
+          : walletType === 'solana' ? await this.solana.signMessage(flow.address, flow.challenge)
+          // A Tezos challenge carries the reported public key alongside the text to sign.
+          : walletType === 'tezos' ? await this.tezos.signMessage(flow.address, flow.challenge.message)
+          : await this.bitcoin.signMessage(flow.address, flow.challenge);
       if ((walletType === 'evm' ? proof.address.toLowerCase() : walletType === 'bitcoin' ? canonicalBitcoinAddress(proof.address) : proof.address) !== flow.address) {
         this.linkFlow = null;
         throw new Error('Your wallet account changed. Please sign again.');
@@ -527,6 +542,7 @@ export class MemberComponent {
   }
   walletScope(wallet: Account['wallets'][number]) {
     if (wallet.wallet_type === 'solana') return 'Solana';
+    if (wallet.wallet_type === 'tezos') return 'Tezos';
     return wallet.evm_chain_ids?.length ? 'Smart wallet' : 'EVM';
   }
   walletNetworks(wallet: Account['wallets'][number]) {
@@ -535,6 +551,7 @@ export class MemberComponent {
   explorer(address: string, chainId?: number) {
     if (chainId === 8453) return 'https://basescan.org/address/' + address;
     if (chainId === 4663) return 'https://robinhoodchain.blockscout.com/address/' + address;
+    if (/^tz[1-4][1-9A-HJ-NP-Za-km-z]{33}$/.test(address)) return 'https://tzkt.io/' + address;
     return address.startsWith('0x')
       ? 'https://etherscan.io/address/' + address
       : (/^(bc1p[ac-hj-np-z02-9]{58}|bc1q[ac-hj-np-z02-9]{38}|[13][1-9A-HJ-NP-Za-km-z]{25,34})$/i.test(address)) ? 'https://mempool.space/address/' + address : 'https://solscan.io/account/'+address;

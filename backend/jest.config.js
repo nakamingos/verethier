@@ -6,8 +6,9 @@ module.exports = {
   transform: {
     '^.+\\.(ts|tsx|js)$': ['ts-jest', { tsconfig: { allowJs: true } }],
   },
-  // bip322-js 4 uses Noble's ESM modules; transform their JS for the CommonJS test runner.
-  transformIgnorePatterns: ['node_modules/(?!(@noble/(curves|hashes)|bip322-js)/)'],
+  // bip322-js 4 and @taquito/utils use Noble's ESM modules (Taquito keeps its own nested copy);
+  // transform their JS for the CommonJS test runner.
+  transformIgnorePatterns: ['node_modules/(?!(@noble/(curves|hashes|post-quantum)|bip322-js|@taquito|@stablelib|bs58check|base-x)/)'],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
   },

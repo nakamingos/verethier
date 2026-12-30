@@ -1,3 +1,4 @@
+import { TezosSignatureService } from '../src/services/tezos-signature.service';
 import { SolanaSignatureService } from '../src/services/solana-signature.service';
 import { PrivacyService } from '../src/portal/privacy.service';
 import { BitcoinSignatureService } from '../src/services/bitcoin-signature.service';
@@ -69,6 +70,7 @@ describe('WalletService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         { provide: SolanaSignatureService, useValue: undefined },
+        { provide: TezosSignatureService, useValue: undefined },
         { provide: EvmSignatureService, useValue: undefined },
         { provide: PrivacyService, useValue: undefined },
         { provide: BitcoinSignatureService, useValue: undefined },

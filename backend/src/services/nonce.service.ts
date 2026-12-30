@@ -36,6 +36,7 @@ export interface NonceData {
   };
   solanaChallenge?: { address: string; message: string; privacy?: import('@/portal/privacy.service').PrivacyChoice };
   bitcoinChallenge?: { address: string; message: string; privacy?: import('@/portal/privacy.service').PrivacyChoice };
+  tezosChallenge?: { address: string; publicKey: string; message: string; privacy?: import('@/portal/privacy.service').PrivacyChoice };
 }
 
 /**
@@ -214,6 +215,15 @@ export class NonceService {
       const ttl = (data.expiry || 0) * 1000 - Date.now();
       if (ttl <= 0) throw new Error('Invalid or expired nonce.');
       await this.cache.set(this.getCacheKey(nonce), { ...data, solanaChallenge: challenge }, ttl);
+    });
+  }
+
+  async saveTezosChallenge(userId: string, guildId: string, nonce: string, challenge: NonceData['tezosChallenge']): Promise<void> {
+    await this.withNonceLock(nonce, async () => {
+      const data = await this.getActiveNonce(userId, guildId, nonce);
+      const ttl = (data.expiry || 0) * 1000 - Date.now();
+      if (ttl <= 0) throw new Error('Invalid or expired nonce.');
+      await this.cache.set(this.getCacheKey(nonce), { ...data, tezosChallenge: challenge }, ttl);
     });
   }
 

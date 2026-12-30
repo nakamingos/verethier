@@ -1,3 +1,4 @@
+import { TezosSignatureService } from '../src/services/tezos-signature.service';
 import { SolanaSignatureService } from '../src/services/solana-signature.service';
 import { MemberService } from '../src/portal/member.service';
 import { BitcoinSignatureService } from '../src/services/bitcoin-signature.service';
@@ -38,6 +39,7 @@ describe('Security and Input Validation', () => {
       controllers: [AppController],
       providers: [
         { provide: SolanaSignatureService, useValue: undefined },
+        { provide: TezosSignatureService, useValue: undefined },
         { provide: MemberService, useValue: undefined },
         { provide: BitcoinSignatureService, useValue: undefined },
         { provide: BitcoinRelayService, useValue: undefined },

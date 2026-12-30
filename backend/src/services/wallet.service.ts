@@ -1,6 +1,7 @@
 import { minimalEvmVerificationProof } from '@/utils/wallet-proof.util';
 import { EnvironmentConfig } from '@/config/environment.config';
 import { SolanaSignatureService } from './solana-signature.service';
+import { TezosSignatureService } from './tezos-signature.service';
 import { PrivacyService } from '@/portal/privacy.service';
 import { Injectable, Logger } from '@nestjs/common';
 import { EvmSignatureService } from './evm-signature.service';
@@ -41,7 +42,8 @@ export class WalletService {
     private readonly bitcoinSvc?: BitcoinSignatureService,
     private readonly privacy?: PrivacyService,
     private readonly evmSignatures: EvmSignatureService = new EvmSignatureService(),
-    private readonly solanaSvc?: SolanaSignatureService
+    private readonly solanaSvc?: SolanaSignatureService,
+    private readonly tezosSvc?: TezosSignatureService,
   ) {}
   
   /**
@@ -64,6 +66,7 @@ export class WalletService {
     signature: string
   ): Promise<{ address: string; walletOwnershipTransferred: boolean; nonceContext?: { channelId?: string; messageId?: string }; activity?: WalletVerificationActivity }> {
     if (data.walletType === 'solana') return this.verifySolanaSignature(data, signature);
+    if (data.walletType === 'tezos') return this.verifyTezosSignature(data, signature);
     if (data.walletType === 'bitcoin') return this.verifyBitcoinSignature(data, signature);
     if (data.walletType && data.walletType !== 'evm') throw new Error('Invalid wallet type.');
 
@@ -210,7 +213,24 @@ export class WalletService {
   private async verifySolanaSignature(data: DecodedData, signature: string) {
     if (!this.solanaSvc) throw new Error('Solana verification is not configured.');
     const { address, context } = await this.solanaSvc.verify(data, signature);
-    await this.checkWalletBlock(data, address, 'solana', async () => context);
+    return this.saveSignedWallet(data, address, context, 'solana');
+  }
+
+  private async verifyTezosSignature(data: DecodedData, signature: string) {
+    if (!this.tezosSvc) throw new Error('Tezos verification is not configured.');
+    const { address, context } = await this.tezosSvc.verify(data, signature);
+    return this.saveSignedWallet(data, address, context, 'tezos');
+  }
+
+  /** After a Solana or Tezos proof: block check, privacy choice, then save the wallet. */
+  private async saveSignedWallet(
+    data: DecodedData,
+    address: string,
+    context: { memberPortal?: boolean; channelId?: string; messageId?: string },
+    walletType: 'solana' | 'tezos',
+  ) {
+    const label = walletType === 'solana' ? 'Solana' : 'Tezos';
+    await this.checkWalletBlock(data, address, walletType, async () => context);
     await this.privacy?.assertActive(data.userId);
     if (data.privacy !== undefined) {
       if (!this.privacy) throw new Error('Privacy controls are unavailable.');
@@ -226,11 +246,11 @@ export class WalletService {
       source: context.memberPortal ? 'portal' : 'discord',
       serverId: data.discordId,
       channelId: context.channelId,
-      walletType: 'solana',
+      walletType,
       provenAt: new Date().toISOString(),
     };
-    const result = await this.userAddressService.addUserAddress(data.userId, address, userName, 'solana', activity);
-    if (!result.success) throw new Error('Could not save the Solana wallet verification. Please try again from Discord.');
+    const result = await this.userAddressService.addUserAddress(data.userId, address, userName, walletType, activity);
+    if (!result.success) throw new Error(`Could not save the ${label} wallet verification. Please try again from Discord.`);
     if (result.wasTransferred && result.previousUserId && !result.reconciliationQueued) {
       this.schedulePreviousOwnerReverification(result.previousUserId, data.userId, address);
     }

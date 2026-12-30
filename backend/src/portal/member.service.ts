@@ -6,6 +6,7 @@ import { expandRuleRoles } from '@/utils/rule-roles.util';
 import { stampRuleLabel } from '@/utils/stamp-rule.util';
 import { isSolanaRule, solanaRuleLabel } from '@/utils/solana-rule.util';
 import { solanaMessage, verifySolanaMessage } from '@/utils/solana.util';
+import { normalizeTezosPublicKey, tezosMessage, verifyTezosMessage } from '@/utils/tezos.util';
 import { EnvironmentConfig } from '@/config/environment.config';
 import { PrivacyService } from './privacy.service';
 import { ruleTraits, traitFilterLabel } from '@/utils/trait-filter.util';
@@ -242,7 +243,7 @@ export class MemberService {
         ) ?? []
       : [];
     return {
-      capabilities: {solana: EnvironmentConfig.SOLANA_ENABLED},
+      capabilities: {solana: EnvironmentConfig.SOLANA_ENABLED, tezos: EnvironmentConfig.TEZOS_ENABLED},
       wallets: (this.checked(wallets) ?? []).map(wallet=>({...wallet,checking:checking.filter(state=>state.address===wallet.address && communities.some(community=>community.id===state.server_id)).map(state=>({...state,server_name:communities.find(community=>community.id===state.server_id)?.name})),communities:associations.filter(row=>row.address===wallet.address && !row.removed_at && communities.some(community=>community.id===row.server_id)).map(({server_id,source,enabled,shared_at})=>({server_id,source,enabled,shared_at}))})),
       communitiesUnavailable,
       communities,
@@ -350,6 +351,12 @@ export class MemberService {
       }
       if (dto.walletType === 'evm') getNftNetwork(dto.chainId ?? 1);
       if (dto.walletType === 'solana' && !EnvironmentConfig.SOLANA_ENABLED) throw new BadRequestException('Solana is not enabled.');
+      let tezosKey: string | undefined;
+      if (dto.walletType === 'tezos') {
+        if (!EnvironmentConfig.TEZOS_ENABLED) throw new BadRequestException('Tezos is not enabled.');
+        try { tezosKey = normalizeTezosPublicKey(address, dto.publicKey ?? ''); }
+        catch { throw new BadRequestException('Reconnect your Tezos wallet and try again.'); }
+      } else if (dto.publicKey !== undefined) throw new BadRequestException('Invalid wallet proof.');
       if (dto.walletType !== 'evm' && dto.chainId !== undefined) throw new BadRequestException('Invalid wallet network.');
       const nonce = randomBytes(32).toString('hex');
       const expiry = Math.floor(Date.now() / 1000) + 600;
@@ -375,7 +382,10 @@ export class MemberService {
                 Expiry: expiry,
               },
             }
-          : dto.walletType === 'solana' ? solanaMessage({ origin: this.auth.origin, purpose: 'wallet_link', address, nonce, expiry }) : bitcoinMessage({ purpose: 'link', origin: this.auth.origin, address, nonce, expiry });
+          : dto.walletType === 'solana' ? solanaMessage({ origin: this.auth.origin, purpose: 'wallet_link', address, nonce, expiry })
+          // Tezos signatures are checked against the key the wallet reported, so keep it with the message.
+          : dto.walletType === 'tezos' ? { message: tezosMessage({ origin: this.auth.origin, purpose: 'wallet_link', address, nonce, expiry }), publicKey: tezosKey }
+          : bitcoinMessage({ purpose: 'link', origin: this.auth.origin, address, nonce, expiry });
       const flow = await this.saveFlow(session, {
         purpose: 'wallet_link',
         address,
@@ -413,6 +423,10 @@ export class MemberService {
         if (!EnvironmentConfig.SOLANA_ENABLED) throw new BadRequestException('Solana is not enabled.');
         try { verifySolanaMessage(flow.address,flow.challenge,dto.signature); }
         catch { throw new BadRequestException('Invalid Solana signature. Sign again with the selected wallet.'); }
+      } else if (flow.wallet_type === 'tezos') {
+        if (!EnvironmentConfig.TEZOS_ENABLED) throw new BadRequestException('Tezos is not enabled.');
+        try { verifyTezosMessage(flow.address, flow.challenge?.publicKey, flow.challenge?.message, dto.signature); }
+        catch { throw new BadRequestException('Invalid Tezos signature. Sign again with the selected wallet.'); }
       } else if (flow.wallet_type === 'bitcoin') {
         try { this.bitcoin.verifyMessage(flow.address, flow.challenge, dto.signature); }
         catch { throw new BadRequestException('Invalid wallet signature. Please sign again with the selected wallet.'); }

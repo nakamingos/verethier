@@ -183,6 +183,7 @@ describe('Canonical NFT rules from a collection lookup', () => {
   it('uses the Solana explorer for a Solana address beginning with the Bitcoin prefix',()=>{
     const address='bc1p111111111111111111111111111111111111111';
     expect(component.walletExplorer(address)).toBe('https://solscan.io/account/'+address);
+    expect(component.walletExplorer('tz1VQA4RP4fLjEEMW2FR4pE9kAg5abb5h5GL')).toBe('https://tzkt.io/tz1VQA4RP4fLjEEMW2FR4pE9kAg5abb5h5GL');
   });
   it('creates creator-and-stamp scopes without NFT traits or EVM fields',()=>{
     component.draft.asset_type='stamp';component.changeAsset();

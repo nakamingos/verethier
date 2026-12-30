@@ -24,10 +24,11 @@ import { assignVerifiedRoles } from './utils/assign-verified-roles.util';
 export const RECHECK_SELECT = 'bouncer-recheck-family';
 export const RECHECK_BUTTON = 'bouncer-recheck:';
 
+// Tezos joins once Tezos rules and holdings checks ship; until then no rule belongs to it.
 const FAMILIES: WalletType[] = ['evm', 'bitcoin', 'solana'];
-const LABELS: Record<WalletType, string> = { evm: 'EVM', bitcoin: 'Bitcoin', solana: 'Solana' };
+const LABELS: Record<WalletType, string> = { evm: 'EVM', bitcoin: 'Bitcoin', solana: 'Solana', tezos: 'Tezos' };
 // Ordinals lookups can spend paid provider credits, so Bitcoin waits longer.
-const COOLDOWN_MS: Record<WalletType, number> = { evm: 5 * 60_000, solana: 5 * 60_000, bitcoin: 15 * 60_000 };
+const COOLDOWN_MS: Record<WalletType, number> = { evm: 5 * 60_000, solana: 5 * 60_000, bitcoin: 15 * 60_000, tezos: 5 * 60_000 };
 const UNAVAILABLE = 'Collection verification is temporarily unavailable. Please try again later.';
 
 type Rule = Pick<VerifierRole, 'asset_type' | 'chain_id'> & Partial<VerifierRole>;

@@ -9,6 +9,7 @@ import { AppService } from '../src/app.service';
 import { VerifyService } from '../src/services/verify.service';
 import { MemberService } from '../src/portal/member.service';
 import { SolanaSignatureService } from '../src/services/solana-signature.service';
+import { TezosSignatureService } from '../src/services/tezos-signature.service';
 import { BitcoinSignatureService } from '../src/services/bitcoin-signature.service';
 import { BitcoinRelayService } from '../src/services/bitcoin-relay.service';
 import { corsDelegate } from '../src/config/cors.config';
@@ -88,7 +89,7 @@ describe('Bitcoin relay HTTP', () => {
       controllers: [AppController],
       providers: [
         { provide: AppService, useValue: {} }, { provide: VerifyService, useValue: {} },
-        { provide: MemberService, useValue: {} }, { provide: SolanaSignatureService, useValue: {} },
+        { provide: MemberService, useValue: {} }, { provide: SolanaSignatureService, useValue: {} }, { provide: TezosSignatureService, useValue: {} },
         { provide: BitcoinSignatureService, useValue: signatures },
         { provide: BitcoinRelayService, useValue: new BitcoinRelayService(signatures) },
       ],

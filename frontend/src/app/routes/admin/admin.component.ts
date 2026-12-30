@@ -32,6 +32,7 @@ export class AdminComponent implements OnInit, OnDestroy {
   walletExplorer(address: string) {
     return address.startsWith('0x')
       ? 'https://etherscan.io/address/' + address
+      : /^tz[1-4][1-9A-HJ-NP-Za-km-z]{33}$/.test(address) ? 'https://tzkt.io/' + address
       : (/^(bc1p[ac-hj-np-z02-9]{58}|bc1q[ac-hj-np-z02-9]{38}|[13][1-9A-HJ-NP-Za-km-z]{25,34})$/i.test(address)) ? 'https://mempool.space/address/' + address : 'https://solscan.io/account/'+address;
   }
   async copyWalletAddress(address: string) {
