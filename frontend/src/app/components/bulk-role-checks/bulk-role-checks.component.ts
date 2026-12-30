@@ -13,7 +13,7 @@ import { PortalSessionService } from '../../services/portal-session.service';
       <div class="toolbar">
         <label>Audience:<app-pixel-select name="audience" label="Bulk audience" [options]="audiences" [(ngModel)]="filters.audience" (ngModelChange)="changed()" [disabled]="busy" /></label>
         @if(filters.audience==='role') { <label>Current role:<app-pixel-select name="source" label="Audience role" [options]="roleChoices" [(ngModel)]="filters.source_role_id" (ngModelChange)="changed()" [disabled]="busy" /></label> }
-        <label>Networks:<app-pixel-select name="networks" label="Bulk networks" [options]="networkChoices" [multiple]="true" [maxSelections]="7" [selectedSummary]="allNetworks?'All networks':''" placeholder="Choose networks" [(ngModel)]="filters.networks" (ngModelChange)="networksChanged()" [disabled]="busy" /></label>
+        <label>Networks:<app-pixel-select name="networks" label="Bulk networks" [options]="networkChoices" [multiple]="true" [maxSelections]="networkChoices.length" [selectedSummary]="allNetworks?'All networks':''" placeholder="Choose networks" [(ngModel)]="filters.networks" (ngModelChange)="networksChanged()" [disabled]="busy" /></label>
         <label>Check against:<app-pixel-select name="rule" label="Bulk rule" [options]="ruleChoices" [(ngModel)]="filters.rule_id" (ngModelChange)="changed()" [disabled]="busy" /></label>
         <label>Action:<app-pixel-select name="mode" label="Bulk action" [options]="modes" [(ngModel)]="filters.mode" (ngModelChange)="changed()" [disabled]="busy" /></label>
         <button type="submit" [disabled]="busy || !filters.networks.length || (filters.audience==='role' && !filters.source_role_id)">Preview audience</button>
