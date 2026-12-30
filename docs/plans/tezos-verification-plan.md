@@ -1,6 +1,6 @@
 # Plan: Tezos verification
 
-Status: draft, not started. Scope decided December 30, 2026: NFTs first, tested with Temple and Kukai.
+Status: draft, not started. Scope decided December 30, 2026: NFTs first, editions count every copy, tested with Temple (desktop and phone) and Kukai.
 
 Tezos would be a new wallet family, like Solana, so it needs more than a new option in the network menu. This plan builds on the existing assessment ([non-evm-network-assessment.md](non-evm-network-assessment.md)) and follows the order Solana was built in ([solana-verification-plan.md](solana-verification-plan.md)).
 
@@ -28,13 +28,13 @@ Tezos would be a new wallet family, like Solana, so it needs more than a new opt
 - **Listed items:** Teia's older marketplace holds an item while it's listed, as the Ethscriptions markets do. Members who list an item could lose their role unless the seller is still counted, so this needs checking per marketplace.
 
 ## 4. Rules
-- **`tezos_nft`:** a contract, optionally narrowed by token IDs, ID ranges or creator address, plus a minimum. Editions need a decision: should 5 copies of one token count as 5 or as 1?
+- **`tezos_nft`:** a contract, optionally narrowed by token IDs, ID ranges or creator address, plus a minimum. Editions count every copy: a wallet holding 5 copies of one token counts as 5 toward the minimum.
 - **Traits:** use the token's attributes with the existing AND/OR trait filter.
 - **`tezos_token` (later, not in the first release):** a minimum balance of an FA1.2 or FA2 token (the Tezos fungible-token standards), with decimals handled correctly.
 - **Everywhere else:** the Control Room editor, the `/setup` commands and list-rules, bulk checks and their network filter, background checks, member lookup with explorer links, and exports.
 
 ## 5. Release gate
-Test on real wallets (Temple and Kukai on desktop, plus one phone wallet):
+Test on real wallets (Temple and Kukai on desktop, plus Temple's phone app):
 - a holder who should get the role;
 - a holder who transfers the item away;
 - a wallet with nothing;
@@ -45,6 +45,6 @@ Mocked tests alone aren't enough. Then write `docs/tezos-verification.md`.
 ## Size
 Similar to Solana's first release, without its compressed-NFT and printed-edition extras. Sections 1–2 and 3–4 can be built and merged separately.
 
-## Open questions
-- Editions: should 5 copies of one token count as 5 or as 1?
-- Which phone wallet to test alongside Temple and Kukai on desktop.
+## Decided
+- Editions count every copy (5 copies = 5).
+- Phone testing uses Temple's mobile app, paired through Beacon.
