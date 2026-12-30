@@ -3,6 +3,7 @@ import { BlockedVerificationAttempt } from '@/models/wallet-activity.interface';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { WalletBlock } from '@/models/wallet-block.interface';
 import { normalizeSolanaAddress } from '@/utils/solana.util';
+import { isTezosAddress } from '@/utils/tezos.util';
 import { normalizeBitcoinProofAddress, isBitcoinAddress } from '@/utils/wallet-address.util';
 import { NftCheckContext } from './nft-ownership.service';
 
@@ -13,8 +14,10 @@ export function normalizeBlockedWallet(value: string): string {
   const address = value?.trim();
   if (/^0x[0-9a-fA-F]{40}$/.test(address)) return address.toLowerCase();
   if ((/^bc1/i.test(address) && [42,62].includes(address.length)) || isBitcoinAddress(address)) return normalizeBitcoinProofAddress(address);
+  // Tezos accounts are also Base58, so check them before Solana.
+  if (isTezosAddress(address)) return address;
   if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) return normalizeSolanaAddress(address);
-  throw new Error('Enter a full Solana, EVM wallet address (0x…) or Bitcoin mainnet address.');
+  throw new Error('Enter a full Solana, Tezos (tz1…), EVM wallet address (0x…) or Bitcoin mainnet address.');
 }
 
 @Injectable()
@@ -26,7 +29,7 @@ export class WalletBlockService {
     reason = reason?.trim() || null;
     if (reason && reason.length > 200) throw new Error('Block reasons must be 200 characters or fewer.');
     const { data, error } = await this.supabase.from('verifier_wallet_blocks').upsert({
-      server_id: serverId, address, wallet_type: address.startsWith('0x') ? 'evm' : isBitcoinAddress(address) ? 'bitcoin' : 'solana',
+      server_id: serverId, address, wallet_type: address.startsWith('0x') ? 'evm' : isBitcoinAddress(address) ? 'bitcoin' : isTezosAddress(address) ? 'tezos' : 'solana',
       blocked_by: adminId, blocked_at: new Date().toISOString(), reason,
     }, { onConflict: 'server_id,address' }).select().single();
     if (error || !data) throw new Error('Could not save the wallet block. Please try again.');

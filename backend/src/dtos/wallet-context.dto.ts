@@ -24,6 +24,12 @@ export class BitcoinChallengeDto extends WalletContextDto {
   address: string;
 }
 
+export class TezosChallengeDto extends BitcoinChallengeDto {
+  // Beacon returns the account's public key on connect; it must hash to the address.
+  @IsString() @IsNotEmpty() @MaxLength(200)
+  publicKey: string;
+}
+
 export class BitcoinRelayDto {
   @IsString() @IsNotEmpty() @MaxLength(90)
   address: string;

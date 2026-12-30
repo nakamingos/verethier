@@ -6,6 +6,7 @@ import { StampsOwnershipService } from './services/stamps-ownership.service';
 import { CounterpartyOwnershipService } from './services/counterparty-ownership.service';
 import { SolanaOwnershipService } from './services/solana-ownership.service';
 import { SolanaSignatureService } from './services/solana-signature.service';
+import { TezosSignatureService } from './services/tezos-signature.service';
 import { PrivacyService } from './portal/privacy.service';
 import { PrivacyController } from './portal/privacy.controller';
 import { WalletExportService } from './portal/wallet-export.service';
@@ -214,6 +215,7 @@ import { EnvironmentConfig } from '@/config/environment.config';
     OrdinalsRequestScheduler,
     BitcoinSignatureService,
     SolanaSignatureService,
+    TezosSignatureService,
     SolanaOwnershipService,
     StampsOwnershipService,
     CounterpartyOwnershipService,

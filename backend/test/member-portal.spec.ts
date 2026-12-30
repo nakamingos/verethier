@@ -1,6 +1,9 @@
 import { MemberService } from '../src/portal/member.service';
 import { MemberController } from '../src/portal/member.controller';
 import { privateKeyToAccount } from 'viem/accounts';
+import { InMemorySigner } from '@taquito/signer';
+import { EnvironmentConfig } from '../src/config/environment.config';
+import { tezosPayload } from '../src/utils/tezos.util';
 
 describe('Member account boundaries and fresh wallet proofs', () => {
   const account = privateKeyToAccount(
@@ -88,6 +91,32 @@ describe('Member account boundaries and fresh wallet proofs', () => {
     await service.link(session,{flow:flow.id,signature:'0x123456'});
     expect(verify).toHaveBeenCalledWith(flow.address,flow.challenge,'0x123456');
     expect(db.rpc).toHaveBeenCalledWith('verifier_member_link_wallet',expect.objectContaining({p_chain:8453}));
+  });
+  it('links a Tezos wallet with a signature from the key the wallet reported', async () => {
+    jest.replaceProperty(EnvironmentConfig, 'TEZOS_ENABLED', true);
+    // Test-only key from the public BIP-39 test mnemonic.
+    const signer = InMemorySigner.fromMnemonic({ mnemonic: 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about', curve: 'ed25519' });
+    const address = await signer.publicKeyHash(), publicKey = await signer.publicKey();
+    jest.spyOn(service as any, 'saveFlow').mockImplementation(async (_s: any, flow: any) => ({ id: 'aaaaaaaa-0000-4000-8000-000000000003', ...flow }));
+    const flow = await service.linkChallenge(session, { walletType: 'tezos', address, publicKey });
+    expect(flow.challenge.publicKey).toBe(publicKey);
+    expect(flow.challenge.message).toContain('Purpose: wallet_link');
+    jest.spyOn(service as any, 'flow').mockResolvedValue({ ...flow, purpose: 'wallet_link', wallet_type: 'tezos', expires_at: flow.expiresAt });
+    await expect(service.link(session, { flow: flow.id, signature: 'edsigBad' })).rejects.toThrow('Invalid Tezos signature');
+    const signature = (await signer.sign(tezosPayload(flow.challenge.message))).prefixSig;
+    await service.link(session, { flow: flow.id, signature });
+    expect(db.rpc).toHaveBeenCalledWith('verifier_member_link_wallet', expect.objectContaining({ p_flow: flow.id, p_chain: null }));
+  });
+  it('refuses Tezos links while Tezos is off, or with a key that is not the address owner', async () => {
+    const signer = InMemorySigner.fromMnemonic({ mnemonic: 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about', curve: 'ed25519' });
+    const otherKey = await InMemorySigner.fromMnemonic({ mnemonic: 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about', curve: 'p256' }).publicKey();
+    const address = await signer.publicKeyHash();
+    jest.replaceProperty(EnvironmentConfig, 'TEZOS_ENABLED', false);
+    await expect(service.linkChallenge(session, { walletType: 'tezos', address, publicKey: await signer.publicKey() })).rejects.toThrow('Tezos is not enabled');
+    jest.replaceProperty(EnvironmentConfig, 'TEZOS_ENABLED', true);
+    await expect(service.linkChallenge(session, { walletType: 'tezos', address, publicKey: otherKey })).rejects.toThrow('Reconnect your Tezos wallet');
+    await expect(service.linkChallenge(session, { walletType: 'evm', address: account.address, publicKey: otherKey })).rejects.toThrow('Invalid wallet proof');
+    expect(db.from).not.toHaveBeenCalled();
   });
   it('refuses a portal verification whose link has no channel instead of crashing', async () => {
     nonces.getActiveNonce = jest.fn().mockResolvedValue({ memberPortal: true, channelId: undefined });

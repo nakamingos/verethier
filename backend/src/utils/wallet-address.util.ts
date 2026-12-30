@@ -1,7 +1,8 @@
 import { normalizeSolanaAddress } from './solana.util';
+import { normalizeTezosAddress } from './tezos.util';
 import { address as bitcoinAddress } from 'bitcoinjs-lib';
 
-export type WalletType = 'evm' | 'bitcoin' | 'solana';
+export type WalletType = 'evm' | 'bitcoin' | 'solana' | 'tezos';
 
 export function normalizeMainnetBitcoinAddress(value: string): string {
   if (typeof value !== 'string' || value !== value.trim()) throw new Error('Use a valid Bitcoin mainnet address.');
@@ -47,6 +48,7 @@ export function normalizeBitcoinAddress(value: string): string {
 
 export function normalizeWalletAddress(value: string, type: WalletType = 'evm'): string {
   if (type === 'solana') return normalizeSolanaAddress(value);
+  if (type === 'tezos') return normalizeTezosAddress(value);
   if (type !== 'evm' && type !== 'bitcoin') throw new Error('Invalid wallet type.');
   return type === 'bitcoin' ? normalizeBitcoinProofAddress(value) : value.toLowerCase();
 }

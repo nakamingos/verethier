@@ -13,7 +13,7 @@ export interface DecodedData {
   proofVersion?: 2;
   signingOrigin?: string;
   address: string;      // Ethereum wallet address being verified
-  walletType?: 'evm' | 'bitcoin' | 'solana';
+  walletType?: 'evm' | 'bitcoin' | 'solana' | 'tezos';
   chainId?: number; // EIP-712 domain and smart-wallet authorization network
   privacy?: import('@/portal/privacy.service').PrivacyChoice;
   userId: string;       // Discord user ID

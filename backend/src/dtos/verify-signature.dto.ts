@@ -14,7 +14,7 @@ export class VerifySignatureDataDto {
   @IsInt() @Min(0) expiry: number;
   @IsString() @IsNotEmpty() @MaxLength(100) address: string;
 
-  @IsOptional() @IsIn(['evm', 'bitcoin', 'solana']) walletType?: 'evm' | 'bitcoin' | 'solana';
+  @IsOptional() @IsIn(['evm', 'bitcoin', 'solana', 'tezos']) walletType?: 'evm' | 'bitcoin' | 'solana' | 'tezos';
   @IsOptional() @IsIn([2]) proofVersion?: 2;
   @IsOptional() @IsInt() @Min(1) chainId?: number;
   // Checked strictly by privacyChoice() and bound into the signed proof.
@@ -33,7 +33,7 @@ export class VerifySignatureDataDto {
  * VerifySignatureDto
  *
  * A wallet signature verification request: the verification payload and the
- * EIP-712, BIP-322/Bitcoin signed-message, or Solana signature over it.
+ * EIP-712, BIP-322/Bitcoin signed-message, Solana or Tezos signature over it.
  */
 export class VerifySignatureDto {
   @IsObject()

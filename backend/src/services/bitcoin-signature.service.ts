@@ -6,6 +6,7 @@ import { bitcoinMessage } from '@/utils/bitcoin-message.util';
 import { EnvironmentConfig } from '@/config/environment.config';
 import { DecodedData } from '@/models/app.interface';
 import { normalizeBitcoinAddress, normalizeBitcoinProofAddress, WalletType } from '@/utils/wallet-address.util';
+import { TEZOS_ASSET_TYPES } from './tezos-signature.service';
 import { DbService } from './db.service';
 import { NonceData, NonceService } from './nonce.service';
 
@@ -23,9 +24,10 @@ export class BitcoinSignatureService {
     if (!rules.length) throw new Error('No verification rules found for this channel.');
     if (context.expiry === undefined) throw new Error('This verification link has expired. Please request a new one in Discord.');
     const walletTypes: WalletType[] = [];
-    if (rules.some(rule => !['ordinal','stamp','counterparty','solana_nft','solana_token'].includes(rule.asset_type))) walletTypes.push('evm');
+    if (rules.some(rule => !['ordinal','stamp','counterparty','solana_nft','solana_token',...TEZOS_ASSET_TYPES].includes(rule.asset_type))) walletTypes.push('evm');
     if (rules.some(rule => ['ordinal','stamp','counterparty'].includes(rule.asset_type))) walletTypes.push('bitcoin');
     if (EnvironmentConfig.SOLANA_ENABLED && rules.some(rule => ['solana_nft','solana_token'].includes(rule.asset_type))) walletTypes.push('solana');
+    if (EnvironmentConfig.TEZOS_ENABLED && rules.some(rule => TEZOS_ASSET_TYPES.includes(rule.asset_type))) walletTypes.push('tezos');
     return {
       walletTypes,
       // Stamps and Counterparty accept every single-key Bitcoin address type and manual signing.

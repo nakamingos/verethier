@@ -1,0 +1,7 @@
+{
+  "name": "crypto",
+  "version": "0.0.0-browser",
+  "private": true,
+  "description": "Browser stand-in for Node's crypto. Beacon's UI has a bare `import \"crypto\"`, but every call it makes prefers Web Crypto (crypto.getRandomValues). Railpack copies the whole app before installing when a file: dependency exists, so this folder is present at install time.",
+  "main": "index.js"
+}

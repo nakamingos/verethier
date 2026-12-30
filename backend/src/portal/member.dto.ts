@@ -10,8 +10,10 @@ import {
 } from 'class-validator';
 
 export class MemberLinkDto {
-  @IsIn(['evm', 'bitcoin', 'solana']) walletType: 'evm' | 'bitcoin' | 'solana';
+  @IsIn(['evm', 'bitcoin', 'solana', 'tezos']) walletType: 'evm' | 'bitcoin' | 'solana' | 'tezos';
   @IsString() @MaxLength(100) address: string;
+  // Tezos only: the account's public key from the wallet, which must hash to the address.
+  @IsOptional() @IsString() @MaxLength(200) publicKey?: string;
   @IsOptional() @IsInt() @IsIn([1, 8453, 4663]) chainId?: number;
 }
 export class MemberProofDto {

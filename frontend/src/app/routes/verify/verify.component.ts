@@ -1,6 +1,7 @@
 import { FormsModule } from '@angular/forms';
 import { PixelSelectComponent } from '@/components/pixel-select/pixel-select.component';
 import { SolanaWalletService } from '@/services/solana-wallet.service';
+import { TezosWalletService } from '@/services/tezos-wallet.service';
 import { PrivacyChoicesComponent } from '@/components/privacy-choices/privacy-choices.component';
 import { privacyChoiceDraft } from '@/utils/privacy-choice.util';
 import { AsyncPipe, NgTemplateOutlet } from '@angular/common';
@@ -24,10 +25,10 @@ import type { GetAccountReturnType } from '@wagmi/core';
 import { isBaseAccount, isPhone } from '@/utils/smart-wallet.util';
 
 interface State {
-  walletType: 'evm' | 'bitcoin' | 'solana';
+  walletType: 'evm' | 'bitcoin' | 'solana' | 'tezos';
   bitcoinProvider: BitcoinWalletProvider;
   bitcoinStamps?: boolean;
-  walletTypes: Array<'evm' | 'bitcoin' | 'solana'>;
+  walletTypes: Array<'evm' | 'bitcoin' | 'solana' | 'tezos'>;
   walletConnecting: boolean;
   walletConnected: boolean;
   connectedAddress: string | null;
@@ -93,7 +94,8 @@ export class VerifyComponent {
     public walletSvc: WalletService,
     private http: HttpClient,
     public bitcoinWalletSvc: BitcoinWalletService,
-    public solanaWalletSvc: SolanaWalletService
+    public solanaWalletSvc: SolanaWalletService,
+    public tezosWalletSvc: TezosWalletService,
   ) {
 
     // Resolve short links through the backend, while accepting existing encoded links.
@@ -102,7 +104,7 @@ export class VerifyComponent {
         this.inactiveLink = false;
         this.setState({errorMessage:null,successMessage:null,messageVerified:false,messageSigned:false});
         const data = this.decodeData(params.data);
-        return this.http.post<{ walletTypes: Array<'evm' | 'bitcoin' | 'solana'>; expiry: number; bitcoinStamps?: boolean; data?: DecodedData; privacy?: any }>(env.apiUrl + '/verification-context', {
+        return this.http.post<{ walletTypes: Array<'evm' | 'bitcoin' | 'solana' | 'tezos'>; expiry: number; bitcoinStamps?: boolean; data?: DecodedData; privacy?: any }>(env.apiUrl + '/verification-context', {
         ...(data.userId !== undefined ? { userId: data.userId } : {}),
         ...(data.discordId !== undefined ? { discordId: data.discordId } : {}),
         nonce: data.nonce,
@@ -161,6 +163,9 @@ export class VerifyComponent {
     });
     this.solanaWalletSvc.address$.pipe(takeUntilDestroyed()).subscribe(address => {
       if (this.state$.value.walletType === 'solana') this.setState({walletConnected:!!address,connectedAddress:address});
+    });
+    this.tezosWalletSvc.address$.pipe(takeUntilDestroyed()).subscribe(address => {
+      if (this.state$.value.walletType === 'tezos') this.setState({ walletConnected: !!address, connectedAddress: address });
     });
     this.bitcoinWalletSvc.address$.pipe(takeUntilDestroyed()).subscribe(address => {
       if (this.state$.value.walletType === 'bitcoin') {
@@ -271,6 +276,14 @@ export class VerifyComponent {
         const challenge = await firstValueFrom(this.http.post<{address:string;message:string;expiry:number}>(env.apiUrl+'/solana-challenge',{userId:data.userId,discordId:data.discordId,nonce:data.nonce,address,...(choice?{privacy:choice}:{})}));
         proof = await this.waitForWallet(() => this.solanaWalletSvc.signMessage(challenge.address,challenge.message), challenge.expiry);
         verificationData = {...verificationData,expiry:challenge.expiry};
+      } else if (verificationData.walletType === 'tezos') {
+        const address = this.state$.value.connectedAddress, publicKey = this.tezosWalletSvc.publicKey;
+        if (!address || !publicKey) throw new Error('Connect your Tezos wallet first.');
+        const challenge = await firstValueFrom(this.http.post<{ address: string; message: string; expiry: number }>(env.apiUrl + '/tezos-challenge', {
+          userId: data.userId, discordId: data.discordId, nonce: data.nonce, address, publicKey, ...(choice ? { privacy: choice } : {}),
+        }));
+        proof = await this.waitForWallet(() => this.tezosWalletSvc.signMessage(challenge.address, challenge.message), challenge.expiry);
+        verificationData = { ...verificationData, expiry: challenge.expiry };
       } else if (verificationData.walletType === 'bitcoin') {
         const address = await this.waitForWallet(() => this.bitcoinWalletSvc.syncConnectedAccount(), data.expiry);
         const challenge = await firstValueFrom(this.http.post<{ address: string; message: string; expiry: number }>(env.apiUrl + '/bitcoin-challenge', {
@@ -454,17 +467,18 @@ export class VerifyComponent {
     return `Too many requests right now. Please wait ${wait} and try again.`;
   }
 
-  selectWallet(walletType: 'evm' | 'bitcoin' | 'solana', bitcoinProvider?: BitcoinWalletProvider): void {
+  selectWallet(walletType: 'evm' | 'bitcoin' | 'solana' | 'tezos', bitcoinProvider?: BitcoinWalletProvider): void {
     const state = this.state$.value;
     if (!state.walletTypes.includes(walletType) || state.walletConnecting || state.messageSigning
       || state.verificationSubmitting || state.messageVerified) return;
     this.setWalletType(walletType, bitcoinProvider);
   }
 
-  private setWalletType(walletType: 'evm' | 'bitcoin' | 'solana', bitcoinProvider?: BitcoinWalletProvider): void {
+  private setWalletType(walletType: 'evm' | 'bitcoin' | 'solana' | 'tezos', bitcoinProvider?: BitcoinWalletProvider): void {
     const state = this.state$.value;
     this.bitcoinWalletSvc.disconnect();
     this.solanaWalletSvc.disconnect();
+    void this.tezosWalletSvc.disconnect();
     const account = walletType === 'evm' ? this.evmAccount : undefined;
     this.setState({ walletType, bitcoinProvider: walletType === 'bitcoin' ? bitcoinProvider || this.bitcoinWalletSvc.preferredProvider() : state.bitcoinProvider,
       walletConnecting: account?.isConnecting || account?.isReconnecting || false,
@@ -523,6 +537,7 @@ export class VerifyComponent {
     try {
       if (this.state$.value.walletType === 'bitcoin') await this.bitcoinWalletSvc.connect(this.state$.value.bitcoinProvider, this.state$.value.bitcoinStamps, this.manualAddress);
       else if (this.state$.value.walletType === 'solana') await this.solanaWalletSvc.connect(this.solanaWallet || undefined);
+      else if (this.state$.value.walletType === 'tezos') await this.tezosWalletSvc.connect();
       else await this.walletSvc.connect();
     } catch (error) {
       this.setState({ errorMessage: error instanceof Error ? error.message : 'Could not connect your wallet.' });

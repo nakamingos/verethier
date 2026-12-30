@@ -92,6 +92,9 @@
           @if (state.walletTypes.includes("solana")) {
             <button type="button" [attr.aria-pressed]="state.walletType === 'solana'" [disabled]="state.walletConnecting || state.messageSigning || state.verificationSubmitting" (click)="selectWallet('solana')">Solana</button>
           }
+          @if (state.walletTypes.includes("tezos")) {
+            <button type="button" [attr.aria-pressed]="state.walletType === 'tezos'" [disabled]="state.walletConnecting || state.messageSigning || state.verificationSubmitting" (click)="selectWallet('tezos')">Tezos</button>
+          }
         </div>
       }
 
@@ -123,6 +126,9 @@
                 <label>Solana wallet:<app-pixel-select name="solanaWallet" [ngModel]="solanaWallet || wallets[0].value" (ngModelChange)="solanaWallet = $event" [options]="wallets" label="Solana wallet" [disabled]="state.walletConnecting" /></label>
               }
             }
+          }
+          @if (state.walletType === 'tezos') {
+            <p>Connect a Tezos wallet such as Temple or Kukai. Phone wallets pair with a QR code.</p>
           }
           @if (state.walletType === "bitcoin") {
             <div
@@ -305,6 +311,9 @@
           }
           @if (state.walletType === "bitcoin" && state.bitcoinProvider === "manual") {
             <app-manual-bitcoin-sign [bitcoin]="bitcoinWalletSvc" />
+          }
+          @if (state.walletType === 'tezos' && state.walletConnected && !state.messageVerified) {
+            <p class="sub">To use a different account, connect again and pick it in your Tezos wallet.</p>
           }
           @if (state.walletType === 'solana' && state.walletConnected && !state.messageVerified) {
             <p class="sub">To use a different account, switch accounts in {{ solanaWalletSvc.walletName }}.</p>

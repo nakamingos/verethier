@@ -212,6 +212,9 @@
                   @if (walletKind === 'solana' && !address && solana.canOpenMobileWallet()) {
                     <p class="muted">On mobile, open this page in your Solana wallet app's browser, then connect there.</p>
                   }
+                  @if (walletKind === 'tezos') {
+                    <p class="muted">{{ address ? 'To use a different account, connect again and pick it in your Tezos wallet.' : 'Connect a Tezos wallet such as Temple or Kukai. Phone wallets pair with a QR code.' }}</p>
+                  }
                   @if (walletKind === 'solana' && address) {
                     <p class="muted">To use a different account, switch accounts in {{ solana.walletName }}.</p>
                   }

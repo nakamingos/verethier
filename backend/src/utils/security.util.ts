@@ -26,6 +26,8 @@ export class SecurityUtil {
       'Invalid Bitcoin signature',
       'Invalid Solana signature',
       'Invalid Solana verification challenge',
+      'Invalid Tezos signature',
+      'Invalid Tezos verification challenge',
       'Invalid Bitcoin verification challenge',
       'Collection verification is temporarily unavailable',
       'Signature verification failed',

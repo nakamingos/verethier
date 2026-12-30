@@ -8,7 +8,8 @@ import { VerifySignatureDto } from './dtos/verify-signature.dto';
 import { DecodedData } from './models/app.interface';
 import { SecurityUtil } from './utils/security.util';
 import { BitcoinSignatureService } from './services/bitcoin-signature.service';
-import { BitcoinChallengeDto, BitcoinRelayDeliveryDto, BitcoinRelayDto, VerificationContextDto } from './dtos/wallet-context.dto';
+import { BitcoinChallengeDto, BitcoinRelayDeliveryDto, BitcoinRelayDto, TezosChallengeDto, VerificationContextDto } from './dtos/wallet-context.dto';
+import { TezosSignatureService } from './services/tezos-signature.service';
 import { BitcoinRelayService } from './services/bitcoin-relay.service';
 import { MemberService } from './portal/member.service';
 import { WALLET_BLOCKED } from './services/wallet-block.service';
@@ -31,6 +32,7 @@ export class AppController {
     private readonly memberSvc: MemberService,
     private readonly solanaSvc: SolanaSignatureService,
     private readonly relaySvc: BitcoinRelayService,
+    private readonly tezosSvc: TezosSignatureService,
   ) {}
 
   /**
@@ -148,6 +150,8 @@ export class AppController {
         'Invalid Bitcoin signature',
         'Invalid Solana signature',
         'Invalid Solana verification challenge',
+        'Invalid Tezos signature',
+        'Invalid Tezos verification challenge',
         'Invalid Bitcoin verification challenge',
         'Collection verification is temporarily unavailable',
         'Signature verification failed',
@@ -189,6 +193,12 @@ export class AppController {
   async solanaChallenge(@Body() body: BitcoinChallengeDto) {
     try { return await this.solanaSvc.createChallenge(body.userId,body.discordId,body.nonce,body.address,body.privacy); }
     catch { throw new HttpException('Could not create the Solana verification message. Request a new verification link.', HttpStatus.BAD_REQUEST); }
+  }
+
+  @Post('tezos-challenge')
+  async tezosChallenge(@Body() body: TezosChallengeDto) {
+    try { return await this.tezosSvc.createChallenge(body.userId, body.discordId, body.nonce, body.address, body.publicKey, body.privacy); }
+    catch { throw new HttpException('Could not create the Tezos verification message. Request a new verification link.', HttpStatus.BAD_REQUEST); }
   }
 
   @Post('bitcoin-challenge')

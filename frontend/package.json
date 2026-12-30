@@ -9,6 +9,7 @@
     "test": "ng test",
     "test:stamps-smoke": "node test/stamps.smoke.cjs && node test/stamps-wallet.smoke.cjs && node test/stamps-xverse.smoke.cjs",
     "test:solana-smoke": "node test/solana.smoke.cjs",
+    "test:tezos-smoke": "node test/tezos-wallet.smoke.cjs",
     "test:solana-compressed-smoke": "node test/solana-compressed.smoke.cjs",
     "test:solana-editions-smoke": "node test/solana-editions.smoke.cjs",
     "test:wallet-smoke": "node test/wallet-connection.smoke.cjs",
@@ -27,6 +28,7 @@
     "node": ">=22.12.0 <23"
   },
   "dependencies": {
+    "@airgap/beacon-dapp": "4.8.1",
     "@angular/animations": "^21.2.4",
     "@angular/common": "^21.2.4",
     "@angular/compiler": "^21.2.4",
@@ -45,6 +47,8 @@
     "@wagmi/connectors": "6.2.0",
     "@wagmi/core": "2.22.1",
     "@walletconnect/sign-client": "2.23.7",
+    "buffer": "6.0.3",
+    "crypto": "file:./shims/crypto-browser",
     "react": "^19.1.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",

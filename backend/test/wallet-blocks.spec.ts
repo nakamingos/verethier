@@ -33,6 +33,14 @@ describe('Wallet block storage and lookup', () => {
       expect(()=>normalizeBlockedWallet(invalid)).toThrow();
     }
   });
+  it('accepts Tezos accounts before the Solana check and saves them as Tezos', async () => {
+    const tezos='tz1VQA4RP4fLjEEMW2FR4pE9kAg5abb5h5GL';
+    expect(normalizeBlockedWallet(' '+tezos+' ')).toBe(tezos);
+    expect(()=>normalizeBlockedWallet('KT1PWx2mnDueood7fEmfbBDKx1D9BAnnXitn')).toThrow();
+    const {client,blocks}=database();client.single.mockResolvedValue({data:{address:tezos},error:null});
+    await blocks.block(guild,tezos,admin);
+    expect(client.upsert).toHaveBeenCalledWith(expect.objectContaining({address:tezos,wallet_type:'tezos'}),{onConflict:'server_id,address'});
+  });
   it('records the server, address, admin, and trimmed reason with one row per server/address', async () => {
     const {client,blocks}=database();client.single.mockResolvedValue({data:{address:wallet},error:null});
     await blocks.block(guild,'0x'+'A'.repeat(40),admin,' Shared asset ');
