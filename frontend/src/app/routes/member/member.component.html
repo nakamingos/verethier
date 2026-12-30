@@ -224,6 +224,9 @@
                   }
                   @if (walletKind === 'xverse' && address) {
                     <label>Bitcoin address:<app-pixel-select name="stampAddress" [ngModel]="address" (ngModelChange)="bitcoin.selectAddress($event); linkFlow = null" [options]="(bitcoin.addresses$ | async) || []" label="Bitcoin address" [disabled]="busy || connecting" /></label>
+                    @if (bitcoin.oneAddressShared$ | async) {
+                      <p class="muted">Xverse shared only one address. If your Stamps are in your other address, remove this site in Xverse under Settings → Connected apps, then connect again.</p>
+                    }
                   }
                   <div class="actions">
                     @if (walletKind === 'solana' && !address && solana.canOpenMobileWallet()) {
