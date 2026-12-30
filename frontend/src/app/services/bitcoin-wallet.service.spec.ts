@@ -121,6 +121,31 @@ describe('Xverse Ordinals wallet', () => {
     expect(await service.syncConnectedAccount()).toBe(payment);
     expect(await service.signMessage(payment,'challenge')).toEqual({address:payment,signature:'proof'});
   });
+  it('asks Xverse again for both Stamps addresses when connect returns only one', async () => {
+    const payment='3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy';
+    const one={status:'success',result:{addresses:[{purpose:'ordinals',address:ordinalAddress}]}};
+    const both={status:'success',result:{addresses:[{purpose:'ordinals',address:ordinalAddress},{purpose:'payment',address:payment}]}};
+    request.and.callFake(async method=>method==='wallet_connect'?one:both);
+    await service.connect('xverse',true);
+    expect(request.calls.argsFor(1)).toEqual(['getAddresses',jasmine.objectContaining({purposes:['ordinals','payment']})]);
+    expect(service.addresses$.value.map(a=>a.purpose)).toEqual(['ordinals','payment']);
+    expect(service.oneAddressShared$.value).toBeFalse();
+  });
+  it('keeps the one Stamps address and flags it when Xverse still shares only one', async () => {
+    const one={status:'success',result:{addresses:[{purpose:'ordinals',address:ordinalAddress}]}};
+    request.and.callFake(async method=>method==='wallet_connect'?one:{status:'error',error:{code:-32002}});
+    await service.connect('xverse',true);
+    expect(service.address$.value).toBe(ordinalAddress);
+    expect(service.oneAddressShared$.value).toBeTrue();
+    service.disconnect();
+    expect(service.oneAddressShared$.value).toBeFalse();
+  });
+  it('does not ask again when Xverse shares both Stamps addresses', async () => {
+    request.and.resolveTo({status:'success',result:{addresses:[{purpose:'ordinals',address:ordinalAddress},{purpose:'payment',address:'3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy'}]}});
+    await service.connect('xverse',true);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(service.oneAddressShared$.value).toBeFalse();
+  });
   it('does not permit payment selection in the Ordinals-only flow', async () => {
     request.and.resolveTo(connected());
     await service.connect();service.selectAddress('3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy');

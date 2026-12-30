@@ -23,6 +23,8 @@ export class BitcoinWalletService {
   private stamps = false;
   readonly addresses$ = new BehaviorSubject<Array<{value:string;label:string;purpose:string}>>([]);
   private selectedPurpose = 'ordinals';
+  /** Stamps only: Xverse shared one address, so the member can't pick the other one. */
+  readonly oneAddressShared$ = new BehaviorSubject(false);
   /** The message waiting for a pasted signature, when signing manually. */
   readonly manualRequest$ = new BehaviorSubject<ManualSignatureRequest | null>(null);
   private manualReply?: { resolve: (signature: string) => void; reject: (error: Error) => void };
@@ -66,11 +68,19 @@ export class BitcoinWalletService {
       const accounts = await this.uniSatCall('Wallet connection', () => wallet.requestAccounts());
       address = await this.uniSatAddress(wallet, accounts);
     } else {
-      const response = await this.callWallet('wallet_connect', {
+      let response = await this.callWallet('wallet_connect', {
         addresses: this.stamps ? ['ordinals','payment'] : ['ordinals'], network: 'Mainnet',
         message: 'Connect your Ordinals address to verify your collection for Discord roles.',
       });
+      // Xverse can reuse a site's earlier Ordinals-only permission and return one address, so ask again for both.
+      if (this.stamps && this.stampChoiceCount(response) < 2) {
+        const retry = await this.callWallet('getAddresses', {
+          purposes: ['ordinals','payment'], message: 'Share your Ordinals and Payment addresses to verify your Stamps for Discord roles.',
+        }).catch(() => null);
+        if (this.stampChoiceCount(retry) > this.stampChoiceCount(response)) response = retry;
+      }
       address = this.ordinalAddress(response);
+      this.oneAddressShared$.next(this.stamps && this.addresses$.value.length < 2);
     }
     if (session !== this.session) throw new Error('Your wallet connection changed. Please connect again.');
     this.connectedProvider = provider;
@@ -83,6 +93,7 @@ export class BitcoinWalletService {
     this.connectedProvider = null;
     this.addresses$.next([]);
     this.selectedPurpose = 'ordinals';
+    this.oneAddressShared$.next(false);
     this.address$.next(null);
   }
 
@@ -203,8 +214,7 @@ export class BitcoinWalletService {
     // wallet_connect returns an account; getAddresses can return the address array directly.
     const addresses = Array.isArray(result) ? result : result?.addresses;
     if (this.stamps && Array.isArray(addresses)) {
-      const choices = addresses.filter((a:any) => ['ordinals','payment'].includes(a?.purpose) && this.validStampAddress(a.address)
-        && (!a.network || (typeof a.network === 'string' && a.network.toLowerCase() === 'mainnet')));
+      const choices = this.stampChoices(addresses);
       this.addresses$.next(choices.map((a:any) => ({value:canonicalBitcoinAddress(a.address),label:(a.purpose === 'payment' ? 'Payment address: ' : 'Ordinals address: ') + a.address,purpose:a.purpose})));
       if (!this.connectedProvider && !choices.some((a:any)=>a.purpose === this.selectedPurpose) && choices.length) this.selectedPurpose = choices[0].purpose;
       const chosen = choices.find((a:any) => a.purpose === this.selectedPurpose);
@@ -220,6 +230,19 @@ export class BitcoinWalletService {
       throw new Error('Switch Xverse to Bitcoin mainnet and connect your Ordinals address (bc1p…).');
     }
     return address.toLowerCase();
+  }
+
+  private stampChoices(addresses: any[]): any[] {
+    return addresses.filter((a:any) => ['ordinals','payment'].includes(a?.purpose) && this.validStampAddress(a.address)
+      && (!a.network || (typeof a.network === 'string' && a.network.toLowerCase() === 'mainnet')));
+  }
+
+  /** How many usable Stamps addresses a wallet response holds; 0 for an error or unexpected shape. */
+  private stampChoiceCount(response: any): number {
+    if (response?.status !== 'success') return 0;
+    const result = response.result;
+    const addresses = Array.isArray(result) ? result : result?.addresses;
+    return Array.isArray(addresses) ? this.stampChoices(addresses).length : 0;
   }
 
   selectAddress(address: string): void {

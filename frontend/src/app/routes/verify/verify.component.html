@@ -195,6 +195,9 @@
                   <label>Bitcoin address:<app-pixel-select name="stampAddress" [ngModel]="state.connectedAddress" (ngModelChange)="bitcoinWalletSvc.selectAddress($event)" [options]="addresses" label="Bitcoin address" [disabled]="state.messageSigning || state.verificationSubmitting" /></label>
                 }
               }
+              @if (state.bitcoinStamps && state.walletConnected && state.bitcoinProvider === 'xverse' && (bitcoinWalletSvc.oneAddressShared$ | async)) {
+                <p>Xverse shared only one address. If your Stamps are in your other address, remove this site in Xverse under Settings → Connected apps, then connect again.</p>
+              }
             </div>
           }
           @if (state.connectedAddress) {
