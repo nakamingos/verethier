@@ -26,6 +26,9 @@ const scopeFields = [
   'min_items',
   'collection_name',
   'rule_label',
+  // Different Solana or Tezos scopes are different collections, even with the same role and minimum.
+  'solana_criteria',
+  'tezos_criteria',
 ] as const;
 /** Pointwise OR preserves the existing union of matching assets in a count group.
  * Do not combine channels, roles, minima, collection scopes or nested AND groups.

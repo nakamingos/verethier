@@ -1,5 +1,6 @@
 import { StampsOwnershipService } from './stamps-ownership.service';
 import { SolanaOwnershipService } from './solana-ownership.service';
+import { TezosOwnershipService } from './tezos-ownership.service';
 import { ruleTraits } from '@/utils/trait-filter.util';
 import { Injectable } from '@nestjs/common';
 import { EnvironmentConfig } from '@/config/environment.config';
@@ -30,6 +31,7 @@ export class SetupHealthService {
     private readonly ethscriptions: EthscriptionsOwnershipService,
     private readonly solana?: SolanaOwnershipService,
     private readonly stamps?: StampsOwnershipService,
+    private readonly tezos?: TezosOwnershipService,
   ) {}
 
   async check(rules: VerifierRole[]): Promise<SetupProviderResult[]> {
@@ -56,6 +58,8 @@ export class SetupHealthService {
       const traits = !!ruleTraits(rule);
       if (rule.asset_type === 'solana_nft' || rule.asset_type === 'solana_token') {
         add('solana:mainnet','Solana mainnet RPC / DAS',rule,()=>this.solana!.checkSetupHealth(),'Checks capability configuration, provider mainnet identity and a finalized slot; indexed inventories and member holdings are checked separately.');
+      } else if (rule.asset_type === 'tezos_nft') {
+        add('tezos:tzkt','Tezos (TzKT)',rule,this.tezos ? ()=>this.tezos!.checkHealth() : undefined,'Checks that TzKT is synced with the Tezos chain. Wallet holdings are checked separately.');
       } else if (rule.asset_type === 'counterparty') {
         add('bitcoin:counterparty','Counterparty',rule,()=>this.stamps!.checkCounterpartyHealth(),'Checks mainnet Counterparty readiness. Wallet balances are checked separately.');
       } else if (rule.asset_type === 'stamp') {

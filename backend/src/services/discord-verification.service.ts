@@ -1,5 +1,6 @@
 import type { WalletType } from '@/utils/wallet-address.util';
 import { counterpartyRuleLabel, isTokenAmountRule } from '@/utils/counterparty-rule.util';
+import { isTezosRule, tezosRuleLabel } from '@/utils/tezos-rule.util';
 import { VerificationRequestError, VERIFICATION_REQUEST_UNAVAILABLE } from '@/utils/verification-request-error.util';
 import { outputInVerificationScope } from '@/utils/combined-scope.util';
 import { RoleExcludedError } from '@/utils/role-excluded-error.util';
@@ -389,7 +390,8 @@ export class DiscordVerificationService {
     const compact = (scope: string) => options.walletFamily === 'bitcoin'
       ? scope.replace(/ · Bitcoin(?: · (?:Ordinals|Stamps|Counterparty))?/g, '')
         .replace(/^(?:Bitcoin Stamps|Counterparty):?\s*/, '')
-      : options.walletFamily === 'solana' ? scope.replace(/ · Solana/g, '').replace(/^Solana /, '') : scope;
+      : options.walletFamily === 'solana' ? scope.replace(/ · Solana/g, '').replace(/^Solana /, '')
+      : options.walletFamily === 'tezos' ? scope.replace(/^Tezos: /, '') : scope;
     const minItems = rule.min_items || 1;
     const style = options.style || 'requirement';
     const matchingCount = options.matchingCount;
@@ -414,6 +416,10 @@ export class DiscordVerificationService {
     }
     if (rule.asset_type === 'solana_nft') {
       const scope = compact(solanaRuleLabel(rule));
+      return style === 'holding' ? `(${matchingCount ?? minItems}/${minItems}) ${scope}` : `Own ${minItems}+ from ${scope}`;
+    }
+    if (rule.asset_type === 'tezos_nft') {
+      const scope = compact(tezosRuleLabel(rule));
       return style === 'holding' ? `(${matchingCount ?? minItems}/${minItems}) ${scope}` : `Own ${minItems}+ from ${scope}`;
     }
     if (rule.inscription_criteria || rule.asset_type === 'nft' || rule.asset_type === 'ordinal') {
@@ -1146,10 +1152,10 @@ export class DiscordVerificationService {
       for (const rule of unassignedRules) {
         try {
           if (blockedRoles.has(rule.role_id)) continue;
-          const solana = isSolanaRule(rule);
-          const chainId = solana ? undefined : ['ordinal','stamp','counterparty'].includes(rule.asset_type) ? 0 : rule.chain_id || 1;
-          const key = `${userId}:${solana ? 'solana' : chainId}`;
-          if (!addressReads.has(key)) addressReads.set(key, this.userAddressService.getUserAddresses(userId, solana ? 'solana' : undefined, chainId));
+          const family = isSolanaRule(rule) ? 'solana' : isTezosRule(rule) ? 'tezos' : undefined;
+          const chainId = family ? undefined : ['ordinal','stamp','counterparty'].includes(rule.asset_type) ? 0 : rule.chain_id || 1;
+          const key = `${userId}:${family ?? chainId}`;
+          if (!addressReads.has(key)) addressReads.set(key, this.userAddressService.getUserAddresses(userId, family, chainId));
           const addressesToCheck = await addressReads.get(key);
           const allowedAddresses = await this.walletBlocks.allowedAddresses(guildId, addressesToCheck, context);
           const matchingCount = serializeAssetCount(allowedAddresses.length ? await this.ownershipSvc.count(rule, allowedAddresses, context) : 0n);
@@ -1411,7 +1417,7 @@ export class DiscordVerificationService {
   ): string | null {
     if (
       matchedRules.length <= 1 ||
-      !matchedRules.every(({ rule }) => !['nft', 'ordinal', 'erc20','solana_nft','solana_token','stamp','counterparty'].includes(rule.asset_type ?? '') && this.isCollectionOnlyRule(rule))
+      !matchedRules.every(({ rule }) => !['nft', 'ordinal', 'erc20','solana_nft','solana_token','stamp','counterparty','tezos_nft'].includes(rule.asset_type ?? '') && this.isCollectionOnlyRule(rule))
     ) {
       return null;
     }

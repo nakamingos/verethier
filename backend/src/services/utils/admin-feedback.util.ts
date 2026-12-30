@@ -1,4 +1,6 @@
 import { counterpartyRuleLabel, isTokenAmountRule } from '@/utils/counterparty-rule.util';
+import { tezosRuleLabel } from '@/utils/tezos-rule.util';
+import { solanaRuleLabel } from '@/utils/solana-rule.util';
 import type { VerifierRole } from '@/models/verifier-role.interface';
 import { ruleTraits, traitFilterLabel , singleTrait } from '@/utils/trait-filter.util';
 import { tokenAmount, tokenMinimum, tokenRuleCriteria } from '@/utils/erc20-rule.util';
@@ -167,6 +169,7 @@ export class AdminFeedback {
     if (rule.asset_type === 'stamp') return result + `**Stamps:** ${stampRuleLabel(rule)}`;
     if (rule.asset_type === 'counterparty') return result + `**${counterpartyRuleLabel(rule)}**${isTokenAmountRule(rule) ? ` · min ${tokenAmount(rule, tokenMinimum(rule))}` : ` · min ${rule.min_items || 1}`}`;
     if (rule.asset_type === 'ordinal') return result + `**Collection:** ${ordinalRuleCriteria(rule as Partial<VerifierRole>)}`;
+    if (rule.asset_type === 'solana_nft' || rule.asset_type === 'tezos_nft') return result + `**${rule.asset_type === 'tezos_nft' ? tezosRuleLabel(rule) : solanaRuleLabel(rule)}** · min ${rule.min_items || 1}`;
     result += `**Collection:** ${rule.slug}\n`;
     result += `**Attribute:** ${ruleTraits(rule) ? traitFilterLabel(rule) : formatAttribute(singleTrait(rule).key, singleTrait(rule).value)}\n`;
     result += `**Min Items:** ${rule.min_items}`;

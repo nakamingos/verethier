@@ -29,8 +29,9 @@ export class PortalRuleDto {
   @IsOptional() @IsObject() stamp_criteria?: import('@/utils/stamp-rule.util').StampCriteria;
   @IsOptional() @IsObject() counterparty_criteria?: import('@/services/counterparty-ownership.service').CounterpartyRuleInput;
   @IsOptional() @IsObject() solana_criteria?: import('@/utils/solana-rule.util').SolanaCriteria;
+  @IsOptional() @IsObject() tezos_criteria?: import('@/utils/tezos-rule.util').TezosRuleInput;
   @IsOptional() @IsObject() trait_filter?: import('@/utils/trait-filter.util').TraitFilter | null;
-  @IsIn(['ethscription', 'ordinal', 'nft', 'erc20', 'solana_nft', 'solana_token', 'stamp', 'counterparty']) asset_type: string;
+  @IsIn(['ethscription', 'ordinal', 'nft', 'erc20', 'solana_nft', 'solana_token', 'stamp', 'counterparty', 'tezos_nft']) asset_type: string;
   @IsString() @Matches(/^\d{17,22}$/) channel_id: string;
   @IsOptional() @IsString() @Matches(/^\d{17,22}$/) role_id?: string;
   @IsOptional() @IsString() @MaxLength(100) role_name?: string;

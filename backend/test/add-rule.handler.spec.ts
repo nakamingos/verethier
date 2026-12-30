@@ -1,6 +1,7 @@
 import { EnvironmentConfig } from '../src/config/environment.config';
 import { StampsOwnershipService } from '../src/services/stamps-ownership.service';
 import { CounterpartyOwnershipService } from '../src/services/counterparty-ownership.service';
+import { TezosOwnershipService } from '../src/services/tezos-ownership.service';
 import { SolanaOwnershipService } from '../src/services/solana-ownership.service';
 import { validateEthscriptionCriteria } from '../src/services/discord-commands/utils/rule-validation.util';
 import { Erc20OwnershipService } from '../src/services/erc20-ownership.service';
@@ -132,6 +133,7 @@ describe('AddRuleHandler', () => {
       providers: [
         { provide: StampsOwnershipService, useValue: undefined },
         { provide: CounterpartyOwnershipService, useValue: undefined },
+        { provide: TezosOwnershipService, useValue: undefined },
         { provide: SolanaOwnershipService, useValue: undefined },
         AddRuleHandler,
         { provide: Erc20OwnershipService, useValue: mockTokenService },
@@ -165,6 +167,49 @@ describe('AddRuleHandler', () => {
       roleName: 'Gold Crown Holders', slug: 'Pizza-Comrades', attributeKey: 'EyeColor', attributeValue: 'Gold Crown', minItems: 10,
     });
     expect(interaction.editReply).not.toHaveBeenCalled();
+  });
+
+  describe('Tezos network on add-nft-rule', () => {
+    const contract = 'KT1CURMaenpEVhaw4wtzWh39pK1fk9fC3xEA', artist = 'tz1VQA4RP4fLjEEMW2FR4pE9kAg5abb5h5GL';
+    const tezos = { prepareRule: jest.fn() };
+    const interaction = (values: Record<string, string>, minItems: number | null = null) => ({
+      options: { getChannel: () => ({ id: 'channel' }), getString: (key: string) => ({ role: 'Holder', ...values })[key] ?? null, getInteger: () => minItems },
+      editReply: jest.fn(),
+    });
+    beforeEach(() => {
+      jest.replaceProperty(EnvironmentConfig, 'TEZOS_ENABLED', true);
+      (handler as any).tezosSvc = tezos;
+      tezos.prepareRule.mockReset().mockImplementation(async (criteria: any, name: any) => ({ asset_type: 'tezos_nft', chain_id: null, tezos_criteria: criteria, collection_name: name ?? null }));
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    it('passes a contract with token IDs, or an artist, to the Tezos checker', async () => {
+      let i = interaction({ network: 'tezos', contract_address: contract, token_ids: '1-3', collection_name: 'DOS' }, 2);
+      let result = await (handler as any).validateInputParams(i, 'nft');
+      expect(i.editReply).not.toHaveBeenCalled();
+      expect(tezos.prepareRule).toHaveBeenCalledWith({ contract, token_ids: '1-3' }, 'DOS');
+      expect(result).toMatchObject({ minItems: 2, assetFields: { asset_type: 'tezos_nft', chain_id: null } });
+      i = interaction({ network: 'tezos', creator_address: artist });
+      result = await (handler as any).validateInputParams(i, 'nft');
+      expect(tezos.prepareRule).toHaveBeenLastCalledWith({ creator: artist }, undefined);
+      expect(mockNftService.prepareRule).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [{ network: 'tezos' }, 'Tezos NFT rules need a contract_address'],
+      [{ network: 'tezos', contract_address: contract, scope: 'collection' }, 'scope is for Solana NFTs'],
+      [{ network: 'ethereum', contract_address: '0x1', creator_address: artist }, 'creator_address is for Tezos NFTs'],
+    ])('rejects mismatched Tezos options %#', async (values, message) => {
+      const i = interaction(values);
+      expect(await (handler as any).validateInputParams(i, 'nft')).toBeNull();
+      expect(i.editReply).toHaveBeenCalledWith({ content: expect.stringContaining(message) });
+    });
+
+    it('refuses Tezos token rules', async () => {
+      const i = interaction({ network: 'tezos', contract_address: contract, min_balance: '1' });
+      expect(await (handler as any).validateInputParams(i, 'erc20')).toBeNull();
+      expect(i.editReply).toHaveBeenCalledWith({ content: expect.stringContaining('Tezos has NFT rules only') });
+    });
   });
 
   describe('Solana network on add-nft-rule and add-token-rule', () => {

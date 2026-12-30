@@ -42,6 +42,8 @@ export class EnvironmentConfig {
   public static readonly SOLANA_ENABLED = process.env.SOLANA_ENABLED === '1';
   /** Tezos wallet proofs. Off until Tezos rules and holdings checks ship. */
   public static readonly TEZOS_ENABLED = process.env.TEZOS_ENABLED === '1';
+  /** TzKT, the public Tezos indexer used for holdings. */
+  public static readonly TZKT_API_URL = (process.env.TZKT_API_URL || 'https://api.tzkt.io/v1').replace(/\/+$/, '');
   public static readonly SOLANA_RPC_URL = process.env.SOLANA_RPC_URL;
   public static readonly SOLANA_DAS_URL = process.env.SOLANA_DAS_URL;
   public static readonly BASE_RPC_URL = process.env.BASE_RPC_URL;

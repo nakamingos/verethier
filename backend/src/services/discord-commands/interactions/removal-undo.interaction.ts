@@ -1,4 +1,6 @@
 import { counterpartyRuleLabel, isTokenAmountRule } from '@/utils/counterparty-rule.util';
+import { tezosRuleLabel } from '@/utils/tezos-rule.util';
+import { solanaRuleLabel } from '@/utils/solana-rule.util';
 import {singleTrait,ruleTraits,traitFilterLabel} from '@/utils/trait-filter.util';
 import { tokenRuleCriteria, tokenRuleScope, tokenAmount, tokenMinimum } from '@/utils/erc20-rule.util';
 import { nftRuleScope, nftRuleCriteria } from '@/utils/nft-rule.util';
@@ -392,6 +394,8 @@ export class RemovalUndoInteractionHandler {
           : rule.asset_type === 'stamp' ? `${stampRuleLabel(rule)} | Min: ${minItems}`
           : rule.asset_type === 'counterparty' ? `${counterpartyRuleLabel(rule)} | Min: ${isTokenAmountRule(rule) ? tokenAmount(rule, tokenMinimum(rule)) : minItems}`
           : rule.asset_type === 'ordinal' ? `Collection: ${ordinalRuleCriteria(rule)}`
+          : rule.asset_type === 'solana_nft' ? `${solanaRuleLabel(rule)} | Min: ${minItems}`
+          : rule.asset_type === 'tezos_nft' ? `${tezosRuleLabel(rule)} | Min: ${minItems}`
           : rule.asset_type === 'nft' ? `Collection: ${nftRuleCriteria(rule)}` : `Slug: ${slug} | Attr: ${attribute} | Min: ${minItems}`;
         const ruleInfo = `ID: ${rule.id} | Channel: <#${rule.channel_id}> | Role: <@&${rule.role_id}> | ${criteria}`;
         description += ruleInfo + '\n\n';
@@ -447,6 +451,10 @@ export class RemovalUndoInteractionHandler {
       { name: '**Min Balance**', value: tokenAmount(ruleData, tokenMinimum(ruleData)), inline: true },
     ];
     if (ruleData.asset_type === 'stamp') return [{name:'**Stamps**',value:stampRuleLabel(ruleData).slice(0,1024),inline:false}];
+    if (ruleData.asset_type === 'solana_nft' || ruleData.asset_type === 'tezos_nft') return [
+      { name: ruleData.asset_type === 'tezos_nft' ? '**Tezos**' : '**Solana scope**', value: (ruleData.asset_type === 'tezos_nft' ? tezosRuleLabel(ruleData) : solanaRuleLabel(ruleData)).slice(0, 1024), inline: false },
+      { name: '**Min Items**', value: String(ruleData.min_items || 1), inline: true },
+    ];
     if (ruleData.asset_type === 'counterparty') return [{name:'**Counterparty**',value:counterpartyRuleLabel(ruleData).slice(0,1024),inline:false},
       {name: isTokenAmountRule(ruleData) ? '**Min Balance**' : '**Min Items**', value: isTokenAmountRule(ruleData) ? tokenAmount(ruleData, tokenMinimum(ruleData)) : String(ruleData.min_items || 1), inline: true}];
     if (ruleData.inscription_criteria || ruleData.asset_type === 'ordinal') return [

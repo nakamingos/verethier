@@ -243,7 +243,7 @@ export class WalletExportService {
   private family(wallet: any, f: any) {
     return (
       (!f.family || f.family === "all" || f.family === wallet.wallet_type) &&
-      (!f.network || f.network === 'all' || (['bitcoin','solana'].includes(f.network)
+      (!f.network || f.network === 'all' || (['bitcoin','solana','tezos'].includes(f.network)
         ? wallet.wallet_type === f.network : walletOnChain(wallet,getNftNetworkId(f.network)))) &&
       (!f.verified_since ||
         Date.parse(wallet.last_verified_at) >= Date.parse(f.verified_since))
@@ -251,6 +251,7 @@ export class WalletExportService {
   }
   private network(rule: any) {
     if (isSolanaRule(rule)) return 'solana';
+    if (rule.asset_type === 'tezos_nft') return 'tezos';
     return ["ordinal","stamp","counterparty"].includes(rule.asset_type)
       ? "bitcoin"
       : getNftNetwork(rule.chain_id || 1).value;

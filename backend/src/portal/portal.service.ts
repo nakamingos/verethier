@@ -4,6 +4,7 @@ import { isBitcoinAddress } from '@/utils/wallet-address.util';
 import { EnvironmentConfig } from '@/config/environment.config';
 import { StampsOwnershipService } from '@/services/stamps-ownership.service';
 import { CounterpartyOwnershipService } from '@/services/counterparty-ownership.service';
+import { TezosOwnershipService } from '@/services/tezos-ownership.service';
 import { SolanaOwnershipService } from '@/services/solana-ownership.service';
 import { PrivacyService } from './privacy.service';
 import {
@@ -94,6 +95,7 @@ export class PortalService {
     private readonly stamps?: StampsOwnershipService,
     private readonly walletChecks?: WalletCheckService,
     private readonly counterparty?: CounterpartyOwnershipService,
+    private readonly tezos?: TezosOwnershipService,
   ) {}
 
   client() {
@@ -437,6 +439,7 @@ export class PortalService {
       solana: this.solana,
       stamps: this.stamps,
       counterparty: this.counterparty,
+      tezos: this.tezos,
     });
     // Provider preparation can be slow. Recheck the actor before changing Discord or the database.
     guild = await this.access(session, server);

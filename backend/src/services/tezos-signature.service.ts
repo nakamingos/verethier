@@ -5,9 +5,9 @@ import { privacyChoice, privacyProof } from '@/portal/privacy.service';
 import { normalizeTezosAddress, normalizeTezosPublicKey, tezosMessage, verifyTezosMessage } from '@/utils/tezos.util';
 import { NonceService } from './nonce.service';
 import { DbService } from './db.service';
+import { TEZOS_ASSET_TYPES } from '@/utils/tezos-rule.util';
 
-/** Rule types that need a Tezos wallet. They ship with Tezos holdings checks. */
-export const TEZOS_ASSET_TYPES = ['tezos_nft', 'tezos_token'];
+export { TEZOS_ASSET_TYPES };
 
 @Injectable()
 export class TezosSignatureService {

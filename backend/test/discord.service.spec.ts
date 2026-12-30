@@ -458,7 +458,7 @@ describe('DiscordService - Enhanced Tests', () => {
       expect(rules.map(rule => rule.name)).toEqual([
         'add-stamps-rule', 'add-counterparty-rule', 'add-token-rule', 'add-nft-rule', 'add-ordinals-rule', 'add-ethscription-rule'
       ]);
-      expect(rules.map(rule => rule.options.length)).toEqual([5, 8, 5, 12, 9, 9]);
+      expect(rules.map(rule => rule.options.length)).toEqual([5, 8, 5, 13, 9, 9]);
       for (const rule of rules) {
         expect(rule.options.slice(0, 2)).toEqual([
           expect.objectContaining({ name: 'channel', required: true }),
@@ -473,11 +473,13 @@ describe('DiscordService - Enhanced Tests', () => {
       expect(stamps.options.map(o=>o.name)).toEqual(['channel','role','creator_address','stamp_ids','min_items']);
       expect(counterparty.options.map(o=>o.name)).toEqual(['channel','role','asset','assets','issuer','parent','min_balance','min_items']);
       const networks = [{name:'Ethereum',value:'ethereum'},{name:'Base',value:'base'},{name:'Robinhood',value:'robinhood'},{name:'Solana',value:'solana'}];
-      for (const rule of [token, nft]) expect(rule.options.find(option => option.name === 'network').choices).toEqual(networks);
+      expect(token.options.find(option => option.name === 'network').choices).toEqual(networks);
+      // Tezos has NFT rules only so far.
+      expect(nft.options.find(option => option.name === 'network').choices).toEqual([...networks, {name:'Tezos',value:'tezos'}]);
       expect(token.options[2]).toMatchObject({ name: 'contract_address', required: true, max_length: 44 });
       expect(token.options[3]).toEqual(expect.objectContaining({ name: 'min_balance', type: 3, required: true }));
       expect(token.options.some(option => ['min_items', 'program', 'mint'].includes(option.name))).toBe(false);
-      expect(nft.options.map(o=>o.name)).toEqual(['channel','role','network','contract_address','token_ids','collection_name','scope','addresses','formats','attribute_key','attribute_value','min_items']);
+      expect(nft.options.map(o=>o.name)).toEqual(['channel','role','network','contract_address','token_ids','collection_name','scope','addresses','creator_address','formats','attribute_key','attribute_value','min_items']);
       expect(nft.options.slice(2).some(option => option.required)).toBe(false);
       expect(nft.options.find(option => option.name === 'scope').choices.map(c=>c.value)).toEqual(['collection','verified_creator','asset_ids','master_edition']);
       expect(nft.options.find(option => option.name === 'addresses').max_length).toBe(4000);

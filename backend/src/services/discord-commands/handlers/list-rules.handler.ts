@@ -1,4 +1,6 @@
 import { counterpartyRuleLabel, isTokenAmountRule } from '@/utils/counterparty-rule.util';
+import { tezosRuleLabel } from '@/utils/tezos-rule.util';
+import { solanaRuleLabel } from '@/utils/solana-rule.util';
 import { requireGuild } from '../utils/guild.util';
 import { ruleRoles } from '@/utils/rule-roles.util';
 import { ruleTraits, traitFilterLabel , singleTrait } from '@/utils/trait-filter.util';
@@ -17,10 +19,10 @@ import { formatAttribute } from '../utils/rule-validation.util';
 type RuleAssetType = NonNullable<VerifierRole['asset_type']>;
 const ASSET_TYPE_LABELS: Record<RuleAssetType, string> = {
   stamp: 'Bitcoin Stamps', solana_nft: 'Solana NFTs', solana_token: 'Solana tokens',
-  erc20: 'Token', nft: 'NFT', ordinal: 'Ordinals', ethscription: 'Ethscriptions', counterparty: 'Counterparty'
+  erc20: 'Token', nft: 'NFT', ordinal: 'Ordinals', ethscription: 'Ethscriptions', counterparty: 'Counterparty', tezos_nft: 'Tezos NFTs'
 };
-/** The Token and NFT filters include Solana rules. */
-const assetFamily = (asset: string) => asset === 'solana_nft' ? 'nft' : asset === 'solana_token' ? 'erc20' : asset;
+/** The Token and NFT filters include Solana and Tezos rules. */
+const assetFamily = (asset: string) => ['solana_nft', 'tezos_nft'].includes(asset) ? 'nft' : asset === 'solana_token' ? 'erc20' : asset;
 
 /**
  * List Rules Command Handler
@@ -283,6 +285,7 @@ export class ListRulesHandler {
       if (rule.asset_type === 'stamp') return `ID: ${rule.id} | Channel: <#${rule.channel_id}> | Role: ${mentions} | ${stampRuleLabel(rule)}`;
       if (rule.asset_type === 'counterparty') return `ID: ${rule.id} | Channel: <#${rule.channel_id}> | Role: ${mentions} | ${counterpartyRuleLabel(rule)} | Min: ${isTokenAmountRule(rule) ? tokenAmount(rule, tokenMinimum(rule)) : rule.min_items || 1}`;
       if (rule.asset_type === 'nft' || rule.asset_type === 'ordinal') return `ID: ${rule.id} | Channel: <#${rule.channel_id}> | Role: ${mentions} | Collection: ${rule.asset_type === 'ordinal' ? ordinalRuleCriteria(rule) : nftRuleCriteria(rule)}`;
+      if (rule.asset_type === 'solana_nft' || rule.asset_type === 'tezos_nft') return `ID: ${rule.id} | Channel: <#${rule.channel_id}> | Role: ${mentions} | ${rule.asset_type === 'tezos_nft' ? tezosRuleLabel(rule) : solanaRuleLabel(rule)} | Min: ${rule.min_items || 1}`;
       const attribute = (ruleTraits(rule)?.conditions.length || 0) > 1 ? traitFilterLabel(rule) : formatAttribute(singleTrait(rule).key, singleTrait(rule).value);
       const slug = rule.slug || 'ALL';
       const minItems = rule.min_items || 1;

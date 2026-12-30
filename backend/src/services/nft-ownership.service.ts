@@ -35,6 +35,9 @@ export interface NftCheckContext {
   dormancyWorker?: string;
   stampHealth?: Promise<void>;
   counterpartyHealth?: Promise<void>;
+  tezosHealth?: Promise<void>;
+  /** TzKT responses shared by every rule in one run. */
+  tezosRequests?: Map<string, Promise<any>>;
   stampBalances?: Map<string, Promise<import('./stamps-ownership.service').StampHoldings>>;
   stampDetails?: Map<string, Promise<{id:string;asset:string;creator:string;divisible:boolean} | null>>;
   stampCatalogs?: Map<string, Promise<Array<{id:string;asset:string;creator:string;divisible:boolean}>>>;

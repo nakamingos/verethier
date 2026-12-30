@@ -8,6 +8,7 @@ import { IncompleteEthscriptionTraitsError } from '@/utils/ethscription-traits.u
 import { ruleTraits, singleTrait } from '@/utils/trait-filter.util';
 import { tokenMinimum, tokenAmount, tokenRuleScope } from '@/utils/erc20-rule.util';
 import { counterpartyRuleLabel, isTokenAmountRule } from '@/utils/counterparty-rule.util';
+import { isTezosRule, tezosRuleLabel } from '@/utils/tezos-rule.util';
 import { Injectable, Logger } from '@nestjs/common';
 import { DbService } from './db.service';
 import { AssetOwnershipService, collectibleDomain } from './asset-ownership.service';
@@ -128,7 +129,7 @@ export class VerificationEngine {
         ownershipDetails: this.ownershipSvc.checkDetails?.(rule, allowedAddresses, run),
         matchingAssetCount: assetCount,
         verificationDetails: {
-          collection: rule.asset_type === 'stamp' ? stampRuleLabel(rule) : rule.asset_type === 'counterparty' ? counterpartyRuleLabel(rule) : ['erc20','solana_token'].includes(rule.asset_type ?? '') ? tokenRuleScope(rule) : rule.inscription_criteria ? inscriptionRuleScope(rule) : rule.asset_type === 'ordinal' ? ordinalRuleScope(rule) : rule.asset_type === 'nft' ? nftRuleLabel(rule) : rule.slug || 'ALL',
+          collection: rule.asset_type === 'tezos_nft' ? tezosRuleLabel(rule) : rule.asset_type === 'stamp' ? stampRuleLabel(rule) : rule.asset_type === 'counterparty' ? counterpartyRuleLabel(rule) : ['erc20','solana_token'].includes(rule.asset_type ?? '') ? tokenRuleScope(rule) : rule.inscription_criteria ? inscriptionRuleScope(rule) : rule.asset_type === 'ordinal' ? ordinalRuleScope(rule) : rule.asset_type === 'nft' ? nftRuleLabel(rule) : rule.slug || 'ALL',
           attributeKey: singleTrait(rule).key,
           attributeValue: singleTrait(rule).value,
           ...((ruleTraits(rule)?.conditions.length || 0) > 1 ? {traitFilter: ruleTraits(rule)} : {}),
@@ -305,9 +306,10 @@ export class VerificationEngine {
 
   private addressesForRun(userId: string, context: NftCheckContext, rule?: VerifierRole): Promise<string[]> {
     const reads = context.userAddresses ||= new Map();
-    if (rule && isSolanaRule(rule)) {
-      const key = `${userId}:solana`;
-      if (!reads.has(key)) reads.set(key, this.userAddressService.getUserAddresses(userId, 'solana'));
+    if (rule && (isSolanaRule(rule) || isTezosRule(rule))) {
+      const type = isSolanaRule(rule) ? 'solana' : 'tezos';
+      const key = `${userId}:${type}`;
+      if (!reads.has(key)) reads.set(key, this.userAddressService.getUserAddresses(userId, type));
       return reads.get(key);
     }
     const chainId = rule ? (['ordinal','stamp','counterparty'].includes(rule.asset_type ?? '') ? 0 : rule.chain_id || 1) : undefined;

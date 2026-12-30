@@ -8,7 +8,7 @@ import { ruleTraits, singleTrait, traitFilterKey, traitFilterLabel } from './tra
 // refresh while an administrator has the editor open.
 export const RULE_EDIT_GUARD_FIELDS = ['server_id', 'channel_id', 'role_id', 'additional_roles', 'asset_type', 'chain_id', 'contract_address',
   'slug', 'trait_filter', 'min_items', 'token_standard', 'token_ids', 'collection_name',
-  'solana_criteria', 'stamp_criteria', 'counterparty_criteria', 'inscription_criteria', 'rule_label', 'min_balance', 'token_decimals', 'token_symbol'] as const;
+  'solana_criteria', 'tezos_criteria', 'stamp_criteria', 'counterparty_criteria', 'inscription_criteria', 'rule_label', 'min_balance', 'token_decimals', 'token_symbol'] as const;
 export const RULE_EDIT_MUTABLE_FIELDS = ['slug', 'trait_filter', 'min_items', 'token_ids',
   'inscription_criteria', 'rule_label', 'ordinal_trait_snapshot', 'min_balance', 'collection_name'] as const;
 
@@ -18,7 +18,8 @@ function canonical(value: unknown): unknown {
   return value ?? null;
 }
 export function ruleEditVersion(rule: VerifierRole): string {
-  return JSON.stringify(RULE_EDIT_GUARD_FIELDS.filter(key => key !== 'additional_roles' || rule.additional_roles?.length).map(key => canonical(key === 'additional_roles' ? (rule.additional_roles || []).map(r => r.id).sort() : key === 'trait_filter' ? ruleTraits(rule) : rule[key])));
+  // Fields added later join only when set, so existing rules (and saved bulk-check versions) keep their version.
+  return JSON.stringify(RULE_EDIT_GUARD_FIELDS.filter(key => (key !== 'additional_roles' || rule.additional_roles?.length) && (key !== 'tezos_criteria' || rule.tezos_criteria != null)).map(key => canonical(key === 'additional_roles' ? (rule.additional_roles || []).map(r => r.id).sort() : key === 'trait_filter' ? ruleTraits(rule) : rule[key])));
 }
 export function ruleCriteriaKey(rule: VerifierRole, includeRole = true): string {
   const fields = RULE_EDIT_GUARD_FIELDS.filter(key => !['collection_name', 'token_decimals', 'token_symbol', 'rule_label'].includes(key)
@@ -66,7 +67,7 @@ export function ruleEditFields(rule: VerifierRole): RuleEditField[] {
     key: 'token_ids', label: rule.token_standard === 'erc1155' ? 'Token IDs (blank = 0-99)' : 'Token IDs (blank = any)',
     value: compactTokenIds(rule.token_ids), list: true
   }, ...traits];
-  if (rule.asset_type === 'solana_nft') return traits;
+  if (rule.asset_type === 'solana_nft' || rule.asset_type === 'tezos_nft') return traits;
   return [{
     key: 'slug', label: 'Collection slug', value: rule.slug || 'ALL',
     maxLength: rule.asset_type === 'ordinal' ? 100 : 4000
