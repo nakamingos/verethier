@@ -37,7 +37,7 @@ const rule = {
 (async () => {
   const browser = await chromium.launch({
     executablePath:
-      '/home/snep/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome',
+      process.env.CHROME_BIN || chromium.executablePath(),
     headless: true,
     args: ['--no-sandbox'],
   });

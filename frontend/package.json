@@ -7,6 +7,7 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
+    "test:smoke": "node test/run-smoke.cjs",
     "test:stamps-smoke": "node test/stamps.smoke.cjs && node test/stamps-wallet.smoke.cjs && node test/stamps-xverse.smoke.cjs",
     "test:solana-smoke": "node test/solana.smoke.cjs",
     "test:tezos-smoke": "node test/tezos-wallet.smoke.cjs && node test/tezos-rule.smoke.cjs",

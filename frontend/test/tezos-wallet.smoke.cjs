@@ -10,7 +10,7 @@ const data = { userId: "111111111111111111", userTag: "Collector", discordId: "2
 const artifacts = fs.mkdtempSync("/tmp/bouncer-tezos-wallet-smoke-");
 (async () => {
   const browser = await chromium.launch({
-    executablePath: process.env.CHROME_BIN || "/home/snep/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome",
+    executablePath: process.env.CHROME_BIN || chromium.executablePath(),
     headless: true, args: ["--no-sandbox"],
   });
   try {
