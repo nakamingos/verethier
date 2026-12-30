@@ -99,7 +99,7 @@ async function choose(page,name,label){await page.getByRole('combobox',{name,exa
   // Scope a new check to Ordinals, including clearing all selections safely.
   const networks=page.getByRole('combobox',{name:'Bulk networks',exact:true});
   await networks.locator('.pixel-select-arrow').click();
-  for(const label of ['Ethereum','Robinhood','Base','Solana','Ethscriptions','Bitcoin Stamps'])await page.getByRole('option',{name:label,exact:true}).click();
+  for(const label of ['Ethereum','Robinhood','Base','Solana','Ethscriptions','Bitcoin Stamps','Tezos'])await page.getByRole('option',{name:label,exact:true}).click();
   await page.getByRole('option',{name:'Ordinals',exact:true}).click();await networks.press('Escape');
   assert.equal(await page.getByRole('button',{name:'Preview audience',exact:true}).isDisabled(),true,'No selection cannot become an all-network run');
   await networks.locator('.pixel-select-arrow').click();await page.getByRole('option',{name:'Ordinals',exact:true}).click();await networks.press('Escape');

@@ -136,9 +136,44 @@ describe('Canonical NFT rules from a collection lookup', () => {
     component.draftAsset='ordinal';component.draftAsset='erc20';
     expect(component.draft.asset_type).toBe('erc20');expect(component.draft.network).toBe('ethereum');
   });
+  it('offers Tezos as an NFT network only when enabled',()=>{
+    component.draftAsset='nft';
+    expect(component.ruleNetworkChoices.some(choice=>choice.value==='tezos')).toBeFalse();
+    component.data.capabilities.tezos=true;
+    expect(component.ruleNetworkChoices.map(choice=>choice.value)).toEqual(['ethereum','base','robinhood','tezos']);
+    component.draft.channel_id='channel';
+    component.draftNetwork='tezos';
+    expect(component.draft.asset_type).toBe('tezos_nft');expect(component.draftAsset).toBe('nft');expect(component.draftNetwork).toBe('tezos');
+    expect(component.draft.channel_id).toBe('channel');expect(component.hasTraitEditor).toBeTrue();
+    component.draftAsset='erc20';
+    expect(component.ruleNetworkChoices.some(choice=>choice.value==='tezos')).toBeFalse();
+    expect(component.draft.asset_type).toBe('erc20');expect(component.draft.network).toBe('ethereum');
+    component.draftAsset='nft';component.draftNetwork='tezos';component.draftNetwork='base';
+    expect(component.draft.asset_type).toBe('nft');expect(component.draft.network).toBe('base');
+  });
+  it('sends Tezos scopes as Tezos criteria with a minimum and optional traits',()=>{
+    component.draft.asset_type='tezos_nft';component.changeAsset();
+    component.draft.tezos_contract=' KT1CURMaenpEVhaw4wtzWh39pK1fk9fC3xEA ';component.draft.tezos_token_ids='1-3';
+    component.draft.collection_name='DOS Punks';component.draft.min_items=2;
+    component.draft.trait_filter={operator:'AND',conditions:[{key:'Hat',value:'Cap'}]};
+    let payload=component.payload();
+    expect(payload.tezos_criteria).toEqual({contract:'KT1CURMaenpEVhaw4wtzWh39pK1fk9fC3xEA',token_ids:'1-3'});
+    expect(payload.collection_name).toBe('DOS Punks');expect(payload.min_items).toBe(2);
+    expect(payload.trait_filter).toEqual(component.draft.trait_filter);
+    for(const key of ['network','chain_id','contract_address','token_ids','slug','min_balance','solana_criteria'])expect(payload[key]).toBeUndefined();
+    component.draft.tezos_contract='';component.draft.tezos_token_ids='';component.draft.tezos_creator='tz1VQA4RP4fLjEEMW2FR4pE9kAg5abb5h5GL';
+    payload=component.payload();
+    expect(payload.tezos_criteria).toEqual({creator:'tz1VQA4RP4fLjEEMW2FR4pE9kAg5abb5h5GL'});
+  });
+  it('labels Tezos rules by collection, artist and token IDs',()=>{
+    const contract='KT1CURMaenpEVhaw4wtzWh39pK1fk9fC3xEA',creator='tz1VQA4RP4fLjEEMW2FR4pE9kAg5abb5h5GL';
+    expect(component.describe({asset_type:'tezos_nft',collection_name:'DOS Punks',tezos_criteria:{contract,token_ids:['1','2']}})).toBe('Tezos: DOS Punks · IDs 1, 2');
+    expect(component.describe({asset_type:'tezos_nft',tezos_criteria:{contract}})).toBe('Tezos: KT1CURM…3xEA');
+    expect(component.describe({asset_type:'tezos_nft',collection_name:'artist.tez',tezos_criteria:{creator,contract}})).toBe('Tezos: work by artist.tez in KT1CURM…3xEA');
+  });
   it('filters Solana rules under NFTs and Tokens',()=>{
-    component.data.rules=[{id:1,asset_type:'nft'},{id:2,asset_type:'solana_nft'},{id:3,asset_type:'erc20'},{id:4,asset_type:'solana_token'}];
-    component.filter='nft';expect(component.rules.map((r:any)=>r.id).sort()).toEqual([1,2]);
+    component.data.rules=[{id:1,asset_type:'nft'},{id:2,asset_type:'solana_nft'},{id:3,asset_type:'erc20'},{id:4,asset_type:'solana_token'},{id:5,asset_type:'tezos_nft'}];
+    component.filter='nft';expect(component.rules.map((r:any)=>r.id).sort()).toEqual([1,2,5]);
     component.filter='erc20';expect(component.rules.map((r:any)=>r.id).sort()).toEqual([3,4]);
   });
   it('keeps Solana token mint/program and minimum separate from EVM defaults',()=>{

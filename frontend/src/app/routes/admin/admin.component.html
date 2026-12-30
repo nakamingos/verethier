@@ -635,6 +635,13 @@
                             }
                           }
                         }
+                        @if (draft.asset_type === 'tezos_nft') {
+                          <label>Contract address:<input name="tezosContract" [(ngModel)]="draft.tezos_contract" maxlength="36" placeholder="KT1…" [required]="!draft.tezos_creator?.trim()" /></label>
+                          <label>Token IDs (optional):<input name="tezosTokenIds" [(ngModel)]="draft.tezos_token_ids" maxlength="6000" placeholder="1,2,10-20" [disabled]="!!draft.tezos_creator?.trim()" /></label>
+                          <label>Artist address (optional):<input name="tezosCreator" [(ngModel)]="draft.tezos_creator" maxlength="36" placeholder="tz1…" [required]="!draft.tezos_contract?.trim()" [disabled]="!!draft.tezos_token_ids?.trim()" /></label>
+                          <label>Collection name (optional):<input name="collectionName" [(ngModel)]="draft.collection_name" maxlength="100" /></label>
+                          <p class="muted wide">Enter a contract, an artist address, or both. With both, only that artist's tokens in the contract count. Token IDs need a contract and can't be combined with an artist. The artist is the account that minted the tokens. Every copy a member holds counts, including copies listed on HEN, Teia or objkt.</p>
+                        }
                         @if (draft.asset_type === "nft") {
                           <app-nft-collection-lookup [server]="selected" [request]="nftCollectionRequest"
                             [disabled]="busy" (selection)="useNftCollection($event)" />

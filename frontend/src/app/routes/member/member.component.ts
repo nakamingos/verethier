@@ -615,6 +615,8 @@ export class MemberComponent {
           counterparty: 'Counterparty',
           solana_nft: 'NFTs',
           solana_token: 'Tokens',
+          tezos_nft: 'NFTs',
+          tezos_token: 'Tokens',
         } as Record<string, string>
       )[asset] || asset
     );
@@ -639,6 +641,7 @@ export class MemberComponent {
     if (rule.asset === 'stamp') return 'Bitcoin Stamps';
     if (rule.asset === 'counterparty') return 'Counterparty';
     if (rule.asset === 'solana_nft' || rule.asset === 'solana_token') return 'Solana';
+    if (rule.asset === 'tezos_nft' || rule.asset === 'tezos_token') return 'Tezos';
     return rule.asset === 'nft' || rule.asset === 'erc20'
       ? evmNetworkLabel(rule.network || 1)
       : '';

@@ -227,7 +227,7 @@ export class PortalService {
         primary_role_name: roles.get(rule.role_id)?.name || rule.role_name || rule.role_id,
         additional_roles: (rule.additional_roles || []).map(r => ({ ...r, name: roles.get(r.id)?.name || r.name })),
       })),
-      capabilities: { solana: EnvironmentConfig.SOLANA_ENABLED, solana_editions: EnvironmentConfig.SOLANA_ENABLED, multi_trait: true, operator: this.privacy?.isOperator(session.user.id) || false },
+      capabilities: { solana: EnvironmentConfig.SOLANA_ENABLED, solana_editions: EnvironmentConfig.SOLANA_ENABLED, tezos: EnvironmentConfig.TEZOS_ENABLED, multi_trait: true, operator: this.privacy?.isOperator(session.user.id) || false },
       privacy: this.privacy ? await this.privacy.server(server) : null,
       settings,
       role_actions: actions.data || [],

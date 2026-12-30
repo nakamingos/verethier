@@ -280,21 +280,26 @@ export class AdminComponent implements OnInit, OnDestroy {
     { value: 'nft', label: 'NFTs' },
     { value: 'erc20', label: 'Tokens' },
   ]; }
-  /** Solana rules are stored as their own asset types but chosen as NFTs/Tokens on the Solana network. */
+  /** Solana and Tezos rules are stored as their own asset types but chosen as NFTs/Tokens on their network. */
   static assetFamily(asset: string) {
-    return asset === 'solana_nft' ? 'nft' : asset === 'solana_token' ? 'erc20' : asset;
+    return asset === 'solana_nft' || asset === 'tezos_nft' ? 'nft' : asset === 'solana_token' ? 'erc20' : asset;
   }
   get draftAsset() { return AdminComponent.assetFamily(this.draft.asset_type); }
   set draftAsset(value: string) {
     // NFTs and Tokens share the network list; keep the chosen network when switching between them.
     const evmOrSolana = (asset: string) => asset === 'nft' || asset === 'erc20';
-    const network = evmOrSolana(this.draftAsset) && evmOrSolana(value) ? this.draftNetwork : null;
+    const network = evmOrSolana(this.draftAsset) && evmOrSolana(value) &&
+      this.networkChoicesFor(value).some(choice => choice.value === this.draftNetwork) ? this.draftNetwork : null;
     this.draft.asset_type = value;
     this.changeAsset();
     if (network) this.draftNetwork = network;
   }
-  get ruleNetworkChoices(): SelectChoice[] {
-    return [...EVM_NETWORKS, ...(this.data?.capabilities?.solana ? [{ value: 'solana', label: 'Solana' }] : [])];
+  get ruleNetworkChoices(): SelectChoice[] { return this.networkChoicesFor(this.draftAsset); }
+  /** Tezos has NFT rules only so far. */
+  private networkChoicesFor(asset: string): SelectChoice[] {
+    const capabilities = this.data?.capabilities;
+    return [...EVM_NETWORKS, ...(capabilities?.solana ? [{ value: 'solana', label: 'Solana' }] : []),
+      ...(capabilities?.tezos && asset === 'nft' ? [{ value: 'tezos', label: 'Tezos' }] : [])];
   }
   /** Ordinals, Stamps and Ethscriptions each live on one network, shown locked in the form. */
   private static readonly BITCOIN_NETWORK: SelectChoice[] = [{ value: 'bitcoin', label: 'Bitcoin' }];
@@ -305,13 +310,15 @@ export class AdminComponent implements OnInit, OnDestroy {
       : asset === 'ethscription' ? AdminComponent.ETHEREUM_NETWORK : null;
   }
   get draftNetwork() {
-    return ['solana_nft', 'solana_token'].includes(this.draft.asset_type) ? 'solana' : this.draft.network;
+    const asset = this.draft.asset_type;
+    return ['solana_nft', 'solana_token'].includes(asset) ? 'solana' : asset === 'tezos_nft' ? 'tezos' : this.draft.network;
   }
   set draftNetwork(value: string) {
     const family = this.draftAsset;
-    const asset = value !== 'solana' ? family : family === 'nft' ? 'solana_nft' : 'solana_token';
+    const asset = value === 'solana' ? (family === 'nft' ? 'solana_nft' : 'solana_token')
+      : value === 'tezos' && family === 'nft' ? 'tezos_nft' : family;
     if (asset !== this.draft.asset_type) { this.draft.asset_type = asset; this.changeAsset(); }
-    if (value !== 'solana') this.draft.network = value;
+    if (value !== 'solana' && value !== 'tezos') this.draft.network = value;
     this.clearNftLookupExpectation();
   }
   readonly solanaFormatChoices: SelectChoice[] = [
@@ -941,6 +948,11 @@ export class AdminComponent implements OnInit, OnDestroy {
       const c = r.counterparty_criteria;
       return 'Counterparty: ' + (c.asset ? (r.token_symbol || c.asset) : c.assets ? (c.assets.length > 3 ? c.assets.length + ' assets' : c.assets.join(', ')) : c.issuer ? 'assets issued by ' + c.issuer : c.parent + '.* subassets');
     }
+    if (r.tezos_criteria) {
+      const c = r.tezos_criteria, short = (v: string) => v.slice(0, 7) + '…' + v.slice(-4), ids: string[] = c.token_ids || [];
+      const scope = c.creator ? 'work by ' + (r.collection_name || short(c.creator)) + (c.contract ? ' in ' + short(c.contract) : '') : r.collection_name || short(c.contract);
+      return `Tezos: ${scope}${ids.length ? ' · ID' + (ids.length > 1 ? 's ' : ' ') + (ids.length > 8 ? ids.slice(0, 5).join(', ') + ', … (' + ids.length + ' IDs)' : ids.join(', ')) : ''}${traits}`;
+    }
     if (r.stamp_criteria) return `Bitcoin Stamps${r.stamp_criteria.stamp_ids ? ': ' + r.stamp_criteria.stamp_ids.map((id:string)=>'#'+id).join(', ') : ''}${r.stamp_criteria.creator ? ' · creator: '+r.stamp_criteria.creator : ''}`;
     const format = r.solana_criteria?.formats?.includes('compressed') ? (r.solana_criteria.formats.length === 1 ? ' · compressed NFTs' : ' · includes compressed NFTs') : '';
     return `${(r.solana_criteria ? ('Solana '+(r.solana_criteria.kind === 'master_edition' ? 'prints of master edition' : r.solana_criteria.kind)+': '+(r.solana_criteria.mint || (r.solana_criteria.addresses.length === 1 ? r.solana_criteria.addresses[0] : r.solana_criteria.addresses.length+' selected'))) : '') || r.rule_label || r.collection_name || r.slug || r.contract_address || r.asset_type}${format}${selection?.collection_slug ? ' · collection: ' + selection.collection_slug : ''}${picked ? ' · ' + picked : ''}${traits}`;
@@ -1151,6 +1163,7 @@ export class AdminComponent implements OnInit, OnDestroy {
       min_items: 1,
       network: 'ethereum',
       solana_kind:'collection', solana_addresses:'', solana_formats:'standard', solana_program:'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+      tezos_contract: '', tezos_token_ids: '', tezos_creator: '',
       xcp_scope: 'asset', xcp_value: '',
       trait_filter: { operator: 'AND', conditions: [] },
     };
@@ -1201,7 +1214,7 @@ export class AdminComponent implements OnInit, OnDestroy {
       ...this.roleRequest(),
     };
     const fields =
-      d.asset_type === 'counterparty' ? [d.xcp_scope === 'asset' ? 'min_balance' : 'min_items'] : d.asset_type === 'stamp' ? ['min_items'] : d.asset_type === 'solana_token' ? ['min_balance'] : d.asset_type === 'solana_nft' ? ['min_items'] : d.asset_type === 'erc20'
+      d.asset_type === 'counterparty' ? [d.xcp_scope === 'asset' ? 'min_balance' : 'min_items'] : d.asset_type === 'stamp' ? ['min_items'] : d.asset_type === 'solana_token' ? ['min_balance'] : d.asset_type === 'solana_nft' ? ['min_items'] : d.asset_type === 'tezos_nft' ? ['collection_name', 'min_items'] : d.asset_type === 'erc20'
         ? ['contract_address', 'network', 'min_balance']
         : d.asset_type === 'nft'
           ? [
@@ -1240,6 +1253,10 @@ export class AdminComponent implements OnInit, OnDestroy {
     };
     if (d.asset_type === 'solana_token') result.solana_criteria = {kind:'token',mint:(d.solana_mint || '').trim(),program:d.solana_program};
     if (d.asset_type === 'solana_nft') result.solana_criteria = {kind:d.solana_kind,addresses:(d.solana_addresses || '').split(/[\s,]+/).filter(Boolean),formats:d.solana_kind === 'master_edition' ? ['metadata'] : d.solana_formats === 'compressed' ? ['compressed'] : d.solana_formats === 'all' ? ['metadata','core','compressed'] : ['metadata','core']};
+    if (d.asset_type === 'tezos_nft') {
+      const contract = (d.tezos_contract || '').trim(), creator = (d.tezos_creator || '').trim(), ids = (d.tezos_token_ids || '').trim();
+      result.tezos_criteria = {...(contract ? {contract} : {}), ...(creator ? {creator} : {}), ...(ids ? {token_ids:ids} : {})};
+    }
     if (this.hasTraitEditor) {
       delete result.attribute_key;
       delete result.attribute_value;
