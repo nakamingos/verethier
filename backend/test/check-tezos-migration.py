@@ -1,5 +1,5 @@
 """Rehearse Tezos wallet support using a private backup in disposable PostgreSQL.
-Usage: python3 backend/test/check-tezos-migration.py BACKUP
+Usage: python3 backend/test/check-tezos-migration.py BACKUP [GUARDED_SQL]
 No remote database is changed. Existing application values must remain identical.
 """
 from pathlib import Path
@@ -71,16 +71,36 @@ try:
     blocks = re.split(r'(?=^-- Data for Name: )', files["data"], flags=re.M)
     public_data = blocks[0] + "".join(b for b in blocks[1:] if "Schema: public;" in b.split("\n", 1)[0])
     sql(files["roles"] + "\n" + files["schema"] + "\nSET session_replication_role=replica;\n" + public_data)
-    # Bring the backup up to the release before this one.
+    # Bring an older backup up to the release before this one; a newer backup already has these.
+    present = {
+        "20261208010000": "SELECT to_regclass('public.ordinal_inscription_numbers') IS NOT NULL;",
+        "20261211010000": "SELECT to_regclass('public.ethscription_market_contracts') IS NOT NULL;",
+        "20261212010000": "SELECT count(*)>0 FROM information_schema.columns WHERE table_schema='public' AND table_name='verifier_role_actions' AND column_name='restore_on_loss';",
+    }
     applied = set()
     for name in sorted(p.name for p in migrations.glob("*.sql")):
         version = name.split("_")[0]
-        if "20261208000000" < version < "20261230010000":
+        if version in present and sql(present[version]).strip() != "t":
             sql("SET ROLE postgres;\n" + (migrations / name).read_text())
             applied.add(version)
+    block_fn = "SELECT prosrc FROM pg_proc WHERE oid='public.verifier_portal_wallet_block(text,text,text,boolean,text,uuid)'::regprocedure;"
+    block_before = sql(block_fn)
     before = fingerprints()
-    sql("SET ROLE postgres;\n" + (migrations / "20261230010000_tezos_wallets.sql").read_text())
+    if len(sys.argv) > 2:
+        sql("SET ROLE postgres; CREATE SCHEMA IF NOT EXISTS supabase_migrations; "
+            "CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations(version text PRIMARY KEY,name text,statements text[]); "
+            "INSERT INTO supabase_migrations.schema_migrations(version) VALUES('20261208010000') ON CONFLICT DO NOTHING;")
+        sql(Path(sys.argv[2]).read_text())
+        assert sql("SELECT count(*) FROM supabase_migrations.schema_migrations WHERE version='20261230010000';").strip() == "1"
+        # The guard refuses a second run.
+        assert rejected(Path(sys.argv[2]).read_text()), "Guarded migration ran twice"
+    else:
+        sql("SET ROLE postgres;\n" + (migrations / "20261230010000_tezos_wallets.sql").read_text())
     assert fingerprints() == before, "Existing application values changed"
+    # The portal block function changes only by the new Tezos label.
+    tezos_case = " WHEN p_address ~ '^tz[1-4][1-9A-HJ-NP-Za-km-z]{33}$' THEN 'tezos'"
+    block_after = sql(block_fn)
+    assert tezos_case in block_after and block_after.replace(tezos_case, "", 1) == block_before, "Block function differs beyond the Tezos label"
 
     server, request = "900000000000000001", lambda: str(uuid.uuid4())
     sql(f"SELECT public.verifier_portal_mutate_rule('{server}','admin','{request()}',NULL,'{{\"server_id\":\"{server}\",\"server_name\":\"Test\",\"channel_id\":\"verify\",\"channel_name\":\"verify\",\"role_id\":\"977777777777777779\",\"role_name\":\"Holder\",\"asset_type\":\"ethscription\",\"chain_id\":1,\"slug\":\"nakamingos\",\"min_items\":1}}'::jsonb);")
