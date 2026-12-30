@@ -24,7 +24,7 @@ const nonce="a".repeat(64), expiry=Math.floor(Date.now()/1000)+600;
 const data={userId:"111111111111111111",userTag:"Collector",discordId:"222222222222222222",discordName:"Stamps community",avatar:"",discordIcon:"",nonce,expiry,address:""};
 const artifacts=fs.mkdtempSync("/tmp/bouncer-manual-bitcoin-smoke-");
 (async()=>{
-  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||"/home/snep/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome",headless:true,args:["--no-sandbox"]});
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN || chromium.executablePath(),headless:true,args:["--no-sandbox"]});
   try{
     for(const [width,address] of [[1280,legacy],[1024,native],[393,native],[320,legacy]]){
       const phone=width<800;

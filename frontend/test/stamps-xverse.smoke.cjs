@@ -12,7 +12,7 @@ const payment = "3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy";
 const artifacts = fs.mkdtempSync("/tmp/bouncer-stamps-xverse-smoke-");
 (async () => {
   const browser = await chromium.launch({
-    executablePath: process.env.CHROME_BIN || "/home/snep/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome",
+    executablePath: process.env.CHROME_BIN || chromium.executablePath(),
     headless: true, args: ["--no-sandbox"],
   });
   try {

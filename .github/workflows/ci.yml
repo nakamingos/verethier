@@ -60,6 +60,42 @@ jobs:
       - name: Unit tests
         run: yarn ng test --watch=false --no-progress --browsers=ChromeHeadless
 
+  frontend-smoke:
+    name: Frontend browser smoke tests
+    # Playwright 1.60 cannot install its Chromium on Ubuntu 26.04 (ubuntu-latest).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+          cache-dependency-path: |
+            backend/yarn.lock
+            frontend/yarn.lock
+      # solana.smoke.cjs checks signatures with the backend's compiled utilities.
+      - name: Build backend
+        working-directory: backend
+        run: yarn install --frozen-lockfile && yarn build
+      - name: Build frontend
+        working-directory: frontend
+        run: yarn install --frozen-lockfile && yarn build
+      - name: Install Chromium for Playwright
+        working-directory: frontend
+        run: npx playwright-core install --with-deps chromium
+      - name: Smoke tests
+        working-directory: frontend
+        run: yarn test:smoke
+      - name: Upload screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-screenshots
+          path: /tmp/bouncer-*/
+          if-no-files-found: ignore
+          retention-days: 7
+
   backend-audit:
     name: Backend dependency audit
     runs-on: ubuntu-latest

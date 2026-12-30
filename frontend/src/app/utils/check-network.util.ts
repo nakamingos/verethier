@@ -1,7 +1,7 @@
 export const CHECK_NETWORKS = [
   {value:'ethereum',label:'Ethereum'}, {value:'robinhood',label:'Robinhood'},
   {value:'base',label:'Base'}, {value:'solana',label:'Solana'},
-  {value:'ethscriptions',label:'Ethscriptions'}, {value:'stamps',label:'Bitcoin Stamps'},
+  {value:'ethscriptions',label:'Ethscriptions'}, {value:'stamps',label:'Stamps & Counterparty'},
   {value:'ordinals',label:'Ordinals'}, {value:'tezos',label:'Tezos'},
 ];
 export const checkNetworkIds = () => CHECK_NETWORKS.map(network=>network.value);

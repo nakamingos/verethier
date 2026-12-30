@@ -21,7 +21,7 @@ async function minimumIs(page, expected) {
     label.textContent.trim().startsWith('Minimum items:') && label.querySelector('input')?.value === value), expected);
 }
 (async () => {
-  const browser = await chromium.launch({executablePath:process.env.CHROME_BIN || '/home/snep/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome',headless:true,args:['--no-sandbox']});
+  const browser = await chromium.launch({executablePath:process.env.CHROME_BIN || chromium.executablePath(),headless:true,args:['--no-sandbox']});
   try {
     for (const width of [1280,393,320]) {
       const context = await browser.newContext({viewport:{width,height:1000},hasTouch:width<800});

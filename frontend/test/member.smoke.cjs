@@ -19,8 +19,7 @@ const expiry = Math.floor(Date.now() / 1000) + 600;
 (async () => {
   const browser = await chromium.launch({
     executablePath:
-      process.env.CHROME_BIN ||
-      '/home/snep/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome',
+      process.env.CHROME_BIN || chromium.executablePath(),
     headless: true,
     args: ['--no-sandbox'],
   });
@@ -626,7 +625,8 @@ const expiry = Math.floor(Date.now() / 1000) + 600;
       assert(!(await smartCard.innerText()).includes('Checks paused · Base'));
       const countBeforeSharing=signatures;
       failSharing=true;
-      await smartCard.getByLabel('Allow sharing this wallet with NoMoreLabs').uncheck();
+      // click, not uncheck: the failed save can restore the box before uncheck() verifies it.
+      await smartCard.getByLabel('Allow sharing this wallet with NoMoreLabs').click();
       await page.getByText('Could not save wallet sharing.',{exact:true}).waitFor();
       assert.equal(await smartCard.getByLabel('Allow sharing this wallet with NoMoreLabs').isChecked(),true,'Failed sharing changes restore the real setting');
       await page.getByRole('button',{name:'Dismiss',exact:true}).click();

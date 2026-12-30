@@ -3,7 +3,7 @@ const root=path.resolve(__dirname,'../dist/frontend/browser'),origin='https://bo
 const artifacts=fs.mkdtempSync('/tmp/bouncer-bulk-browser-');
 async function choose(page,name,label){await page.getByRole('combobox',{name,exact:true}).locator('.pixel-select-arrow').click();await page.getByRole('listbox').getByRole('option',{name:label,exact:true}).click();}
 (async()=>{
- const browser=await chromium.launch({executablePath:process.env.CHROME_BIN || '/home/snep/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome',headless:true,args:['--no-sandbox']});
+ const browser=await chromium.launch({executablePath:process.env.CHROME_BIN || chromium.executablePath(),headless:true,args:['--no-sandbox']});
  try{for(const width of [1280,768,393,320]){
   const context=await browser.newContext({viewport:{width,height:1000},hasTouch:width<800}),page=await context.newPage(),errors=[],writes=[];
   let deleted=false,denyDeleteOnce=false,operator=true,selectedNetworks,dropScopeOnce=false;
@@ -99,7 +99,7 @@ async function choose(page,name,label){await page.getByRole('combobox',{name,exa
   // Scope a new check to Ordinals, including clearing all selections safely.
   const networks=page.getByRole('combobox',{name:'Bulk networks',exact:true});
   await networks.locator('.pixel-select-arrow').click();
-  for(const label of ['Ethereum','Robinhood','Base','Solana','Ethscriptions','Bitcoin Stamps','Tezos'])await page.getByRole('option',{name:label,exact:true}).click();
+  for(const label of ['Ethereum','Robinhood','Base','Solana','Ethscriptions','Stamps & Counterparty','Tezos'])await page.getByRole('option',{name:label,exact:true}).click();
   await page.getByRole('option',{name:'Ordinals',exact:true}).click();await networks.press('Escape');
   assert.equal(await page.getByRole('button',{name:'Preview audience',exact:true}).isDisabled(),true,'No selection cannot become an all-network run');
   await networks.locator('.pixel-select-arrow').click();await page.getByRole('option',{name:'Ordinals',exact:true}).click();await networks.press('Escape');
