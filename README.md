@@ -76,6 +76,7 @@ Backend settings are documented in [backend/env.example](backend/env.example) (l
 - **EVM:** `RPC_URL` (Ethereum), `BASE_RPC_URL`, `ROBINHOOD_RPC_URL`; full mainnet URLs. Alchemy URLs also provide NFT metadata.
 - **Bitcoin:** `XVERSE_API_KEY`, `ORDINALS_PROVIDER`, ord.net wallet settings and fallback providers for Ordinals; optional Stamps provider overrides
 - **Solana:** `SOLANA_ENABLED`, `SOLANA_RPC_URL`, `SOLANA_DAS_URL` (Helius in production)
+- **Tezos:** `TEZOS_ENABLED`, `TZKT_API_URL` (optional; defaults to the public TzKT API)
 - **Optional:** `OPENSEA_API_KEY` (collection lookup), `BOUNCER_OPERATOR_DISCORD_IDS`, `CLIENT_IP_HEADER`
 
 The frontend has no secrets. Its API URL lives in [env.ts](frontend/src/env/env.ts); the public WalletConnect/Reown project ID is in `frontend/src/app/services/evm-wallet.config.ts`.
@@ -86,7 +87,7 @@ Admins can do everything from the Control Room at `/admin`, or with `/setup` sla
 
 | Command | Purpose |
 | --- | --- |
-| `/setup add-ethscription-rule`, `add-ordinals-rule`, `add-stamps-rule`, `add-nft-rule`, `add-token-rule` | Create a rule for that asset family; NFT and token rules take a `network` (Ethereum, Base, Robinhood or Solana) |
+| `/setup add-ethscription-rule`, `add-ordinals-rule`, `add-stamps-rule`, `add-nft-rule`, `add-token-rule` | Create a rule for that asset family; NFT and token rules take a `network` (Ethereum, Base, Robinhood or Solana; NFT rules also Tezos) |
 | `/setup list-rules`, `edit-rule`, `remove-rule` | Browse (filter with `asset_type`), edit with Undo/Redo, or remove rules |
 | `/setup verification` | Refresh, re-post or recover a channel's verification message |
 | `/setup block-wallet`, `unblock-wallet`, `list-blocked-wallets` | Server-scoped wallet restrictions |
@@ -131,7 +132,7 @@ Both apps run on Railway (Railpack, Node 22) and deploy from `main`.
 
 - [Backend README](backend/README.md): configuration, rule behavior per asset family, providers, scripts
 - [Frontend README](frontend/README.md): wallet connections, diagnostics, smoke tests
-- Features: [portals (Control Room and member portal)](docs/portals.md) and [portal styling](docs/portal-styling.md) · [smart wallets](docs/smart-wallet-verification.md) · [Solana](docs/solana-verification.md) · [Bitcoin Stamps](docs/bitcoin-stamps.md) · [Counterparty rules](docs/counterparty-rules.md) · [NFT collection lookup](docs/nft-collection-lookup.md) · [multiple role outputs](docs/multi-role-rules.md) · [bulk role checks](docs/bulk-role-checks.md) · [wallet checking and dormancy](docs/wallet-checking.md) · [saved-wallet checks](docs/saved-wallet-checks.md) · [Ordinals number index](docs/ordinal-number-index.md) · [activity feed](docs/bouncer-activity-log.md) · [wallet signing privacy](docs/wallet-signing-privacy.md)
+- Features: [portals (Control Room and member portal)](docs/portals.md) and [portal styling](docs/portal-styling.md) · [smart wallets](docs/smart-wallet-verification.md) · [Solana](docs/solana-verification.md) · [Tezos](docs/tezos-verification.md) · [Bitcoin Stamps](docs/bitcoin-stamps.md) · [Counterparty rules](docs/counterparty-rules.md) · [NFT collection lookup](docs/nft-collection-lookup.md) · [multiple role outputs](docs/multi-role-rules.md) · [bulk role checks](docs/bulk-role-checks.md) · [wallet checking and dormancy](docs/wallet-checking.md) · [saved-wallet checks](docs/saved-wallet-checks.md) · [Ordinals number index](docs/ordinal-number-index.md) · [activity feed](docs/bouncer-activity-log.md) · [wallet signing privacy](docs/wallet-signing-privacy.md)
 - Operations: [database migrations and backups](docs/DATABASE_MIGRATION.md) · [privacy operations](docs/privacy-operations.md) · [verification incidents](docs/verification-reliability.md) · [domain reputation review](docs/blockaid-domain-review.md)
 - Plans: [optional feature backlog](docs/plans/optional-features.md) · [core implementation plan](docs/plans/halcyon-core-implementation-plan.md) and earlier feature plans in [docs/plans](docs/plans)
 

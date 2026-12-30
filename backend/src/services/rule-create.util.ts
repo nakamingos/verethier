@@ -3,6 +3,7 @@ import { StampsOwnershipService } from './stamps-ownership.service';
 import { CounterpartyOwnershipService } from './counterparty-ownership.service';
 import { solanaCriteria, isSolanaRule } from '@/utils/solana-rule.util';
 import { SolanaOwnershipService } from './solana-ownership.service';
+import { TezosOwnershipService } from './tezos-ownership.service';
 import { EnvironmentConfig } from '@/config/environment.config';
 import { NftRuleFields } from '@/models/verifier-role.interface';
 import {
@@ -25,6 +26,7 @@ export interface RuleCreateInput {
   stamp_criteria?: import('@/utils/stamp-rule.util').StampCriteria;
   counterparty_criteria?: import('./counterparty-ownership.service').CounterpartyRuleInput;
   solana_criteria?: import('@/utils/solana-rule.util').SolanaCriteria;
+  tezos_criteria?: import('@/utils/tezos-rule.util').TezosRuleInput;
   trait_filter?: TraitFilter | null;
   asset_type: string;
   slug?: string;
@@ -45,6 +47,7 @@ export interface RuleProviders {
   stamps?: StampsOwnershipService;
   counterparty?: CounterpartyOwnershipService;
   solana?: SolanaOwnershipService;
+  tezos?: TezosOwnershipService;
   data: DataService;
   nfts: NftOwnershipService;
   ordinals?: OrdinalsOwnershipService;
@@ -83,6 +86,15 @@ export async function prepareRuleCriteria(
     input.collection_name != null ||
     input.network != null;
   let assetFields: NftRuleFields;
+  if (input.asset_type === 'tezos_nft') {
+    if (!EnvironmentConfig.TEZOS_ENABLED || !services.tezos) throw new Error('Tezos is not enabled.');
+    if (input.contract_address || input.token_ids != null || input.network != null || selected || input.slug != null || input.solana_criteria != null
+      || input.stamp_criteria !== undefined || input.counterparty_criteria !== undefined || input.min_balance != null || input.expected_token_standard !== undefined)
+      throw new Error('Tezos rules use a contract, token IDs or an artist address, with a minimum and optional traits.');
+    const fields = await services.tezos.prepareRule(input.tezos_criteria, input.collection_name);
+    return {slug:null,attributeKey,attributeValue,minItems,assetFields:{...fields,...traits()}};
+  }
+  if (input.tezos_criteria !== undefined) throw new Error('Only Tezos rules use Tezos criteria.');
   if (input.asset_type === 'stamp') {
     if (!services.stamps) throw new Error('Bitcoin Stamps verification is not configured.');
     if (evmOptions || selected || input.slug != null || input.solana_criteria != null || input.min_balance != null

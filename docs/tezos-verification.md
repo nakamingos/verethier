@@ -1,6 +1,6 @@
 # Tezos verification
 
-Status: wallet connection and proof checking are built, and turned off. Tezos rules and holdings checks come next ([plan](plans/tezos-verification-plan.md)).
+Status: wallet connection, proof checking and Tezos NFT rules are built. Wallets are on in production. Rules need the migration below and, for the Control Room, the frontend editor ([plan](plans/tezos-verification-plan.md)).
 
 ## What works
 
@@ -10,12 +10,34 @@ Status: wallet connection and proof checking are built, and turned off. Tezos ru
 - **Save:** a verified Tezos wallet is saved as wallet type `tezos`, with the same block, privacy and activity handling as Solana. Member-portal linking works the same way.
 - **Blocks:** admins can block a `tz…` address. Tezos accounts are checked before Solana, since both are Base58.
 
-The verify page only offers Tezos when the channel has Tezos rules, and none exist yet. Until then, member-portal linking is the way to test a real wallet.
+## NFT rules
+
+A `tezos_nft` rule has one scope and a minimum:
+
+- **A contract** (`KT1…`): any token in it.
+- **A contract and token IDs**: a list or range such as `1,5,20-30`, up to 1,000 IDs.
+- **An artist** (`tz…`): tokens that account minted, in any contract or in one contract. "Minted" means TzKT's first minter, which can't be faked. The `creators` field in token metadata can be set to anyone, so it isn't used. Collabs and gallery pieces that someone else minted don't count; use a contract and token IDs for those. The artist's own `.tez` name and any fungible tokens they made don't count either. One artist rule covers up to 5,000 tokens.
+
+Every copy counts: 5 editions of one token count as 5 toward the minimum. Traits use the token's `attributes` with the usual AND/OR filter. A token without attributes matches no trait.
+
+Create rules with `/setup add-nft-rule network: Tezos` and `contract_address`, `token_ids` or `creator_address`. The contract's TzKT name, or the artist's `.tez` name, becomes the label unless `collection_name` is given. The scope can't be edited afterwards; the minimum and traits can.
+
+## Holdings
+
+Holdings come from [TzKT](https://api.tzkt.io), a free public Tezos indexer.
+
+- **Unavailable is never zero.** A check is reported unavailable, and no role is removed, if TzKT isn't synced or is more than 10 minutes behind, answers with an error, or returns a page that doesn't add up.
+- **Every row is checked.** TzKT silently ignores query filters it doesn't recognise and returns everything instead. Bouncer re-checks each row: the wallet, contract and token must be the ones it asked for.
+- **Listed items still count.** Four marketplaces hold a listed item until it sells: hic et nunc (both contracts), Teia, and objkt.com's old marketplace. Bouncer reads their listings and credits the seller, up to what the marketplace actually holds. objkt.com's current marketplace leaves items in the wallet, so nothing extra is needed.
+- **Requests are shared and spaced.** Every rule in one check run shares TzKT responses, and requests are spaced to stay inside TzKT's free rate limit.
+
+`TZKT_API_URL` overrides the TzKT address (HTTPS only).
 
 ## Turning it on
 
-1. Apply `backend/supabase/migrations/20261230010000_tezos_wallets.sql`. It adds `tezos` to the wallet-type and address checks, and makes portal blocks label Tezos addresses correctly. Rehearse first with `python3 backend/test/check-tezos-migration.py BACKUP_DIRECTORY`, which restores a backup into a disposable PostgreSQL.
-2. Set `TEZOS_ENABLED=1` on the backend.
+1. Apply `backend/supabase/migrations/20261230010000_tezos_wallets.sql` (applied in production on December 30, 2026). Rehearse with `python3 backend/test/check-tezos-migration.py BACKUP_DIRECTORY`.
+2. Set `TEZOS_ENABLED=1` on the backend (set in production on December 30, 2026).
+3. Apply `backend/supabase/migrations/20261230020000_tezos_rules.sql`. It adds the `tezos_criteria` column and its checks, keeps rule duplicates and edits working, and lets Tezos wallets go dormant like the others. Rehearse with `python3 backend/test/check-tezos-rules-migration.py BACKUP_DIRECTORY`, which also confirms the six functions it replaces still match production.
 
 ## Browser notes
 
@@ -23,4 +45,10 @@ Beacon expects two Node features browsers don't have. The wallet service sets a 
 
 ## Release gate (still to do)
 
-Test on real wallets (Temple and Kukai on desktop, and Temple's phone app) before turning it on for communities, including a tz2 or tz3 account if one is available.
+Test on real wallets (Temple and Kukai on desktop, and Temple's phone app) before turning it on for communities, including a tz2 or tz3 account if one is available:
+
+- a holder who should get the role;
+- a holder who transfers the item away;
+- a seller with the item listed on Teia;
+- a wallet with nothing;
+- a TzKT outage.

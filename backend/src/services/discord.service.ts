@@ -25,6 +25,8 @@ import { ruleCommandAssetType } from '@/utils/rule-command.util';
 import { normalizeRoleName } from './discord-commands/utils/role-management.util';
 
 const RULE_NETWORK_CHOICES = [...NFT_NETWORKS.map(({ name, value }) => ({ name, value })), { name: 'Solana', value: 'solana' }];
+/** Tezos has NFT rules only so far. */
+const NFT_RULE_NETWORK_CHOICES = [...RULE_NETWORK_CHOICES, { name: 'Tezos', value: 'tezos' }];
 
 /**
  * Discord Bot Service
@@ -639,15 +641,16 @@ export class DiscordService implements OnModuleInit, OnModuleDestroy {
         )
         .addSubcommand(sc =>
           sc.setName('add-nft-rule')
-            .setDescription('Add an NFT collection or token verification rule (EVM or Solana)')
+            .setDescription('Add an NFT collection or token verification rule (EVM, Solana or Tezos)')
             .addStringOption(option => option.setName('channel').setDescription('Channel').setRequired(true).setAutocomplete(true))
             .addStringOption(option => option.setName('role').setDescription('Select existing role or type new role name to create').setRequired(true).setAutocomplete(true))
-            .addStringOption(option => option.setName('network').setDescription('NFT network (default: Ethereum)').addChoices(...RULE_NETWORK_CHOICES))
-            .addStringOption(option => option.setName('contract_address').setDescription('NFT contract address (Ethereum, Base, Robinhood)'))
+            .addStringOption(option => option.setName('network').setDescription('NFT network (default: Ethereum)').addChoices(...NFT_RULE_NETWORK_CHOICES))
+            .addStringOption(option => option.setName('contract_address').setDescription('NFT contract address (Ethereum, Base, Robinhood, or a Tezos KT1… contract)'))
             .addStringOption(option => option.setName('token_ids').setDescription('NFT token ID, list, or range; ERC-1155 defaults to 0-99'))
             .addStringOption(option => option.setName('collection_name').setDescription('Optional NFT collection name override').setMaxLength(100))
             .addStringOption(option => option.setName('scope').setDescription('Solana: what the addresses identify').addChoices({name:'Verified collection',value:'collection'},{name:'Verified creator',value:'verified_creator'},{name:'Asset IDs',value:'asset_ids'},{name:'Printed editions',value:'master_edition'}))
             .addStringOption(option => option.setName('addresses').setDescription('Solana: comma-separated collection, creator, asset or master mint addresses').setMaxLength(4000))
+            .addStringOption(option => option.setName('creator_address').setDescription('Tezos: artist address (tz…); counts the NFTs they minted').setMaxLength(36))
             .addStringOption(option => option.setName('formats').setDescription('Solana: NFT formats (default: Token Metadata + Core)').addChoices({name:'Token Metadata + Core',value:'standard'},{name:'Compressed NFTs (Bubblegum V1/V2)',value:'compressed'},{name:'All supported formats',value:'all'}))
             .addStringOption(option => option.setName('attribute_key').setDescription('Attribute key (leave empty for ALL attributes)').setAutocomplete(true))
             .addStringOption(option => option.setName('attribute_value').setDescription('Attribute value (leave empty for ALL values)').setAutocomplete(true))

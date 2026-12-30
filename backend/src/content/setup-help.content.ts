@@ -55,8 +55,9 @@ export const SETUP_HELP_CONTENT: SetupHelpContent = {
     {
       name: '🖼️ `/setup add-nft-rule`',
       value: 'Use **channel**, **role** and **contract_address: 0x…**; the bot detects ERC-721 or ERC-1155.\n' +
-             '• **Network**: Ethereum (default), Base, Robinhood or Solana\n' +
+             '• **Network**: Ethereum (default), Base, Robinhood, Solana or Tezos\n' +
              '• **Solana**: use **scope** and **addresses** instead of contract_address; **formats** adds compressed NFTs\n' +
+             '• **Tezos**: a KT1 **contract_address** or an artist’s **creator_address**\n' +
              '• **token_ids**: a list or range such as `1,5,20-30` (up to 1,000). Without it, any ERC-721 token or ERC-1155 IDs 0–99 count\n' +
              '• **Min Items**: Total tokens/copies across verified wallets\n' +
              '• **Attributes**: Optional trait key/value (EVM traits need Alchemy NFT metadata)',

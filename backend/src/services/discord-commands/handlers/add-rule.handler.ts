@@ -2,6 +2,7 @@ import type { VerificationRule } from '@/models/verification-rule.interface';
 import { resolveChannelOption } from '../utils/channel-option.util';
 import { StampsOwnershipService } from '../../stamps-ownership.service';
 import { CounterpartyOwnershipService } from '../../counterparty-ownership.service';
+import { TezosOwnershipService } from '../../tezos-ownership.service';
 import { SolanaOwnershipService } from '../../solana-ownership.service';
 import { singleTrait } from '@/utils/trait-filter.util';
 import { prepareRuleCriteria } from '../../rule-create.util';
@@ -66,7 +67,8 @@ export class AddRuleHandler {
     private readonly tokensSvc?: Erc20OwnershipService,
     private readonly solanaSvc?: SolanaOwnershipService,
     private readonly stampsSvc?: StampsOwnershipService,
-    private readonly counterpartySvc?: CounterpartyOwnershipService
+    private readonly counterpartySvc?: CounterpartyOwnershipService,
+    private readonly tezosSvc?: TezosOwnershipService
   ) {}
 
   /**
@@ -167,8 +169,19 @@ export class AddRuleHandler {
           input.contract_address = undefined;
         }
         input.network = undefined;
+      } else if (input.network === 'tezos') {
+        // add-nft-rule on Tezos creates a tezos_nft rule: a contract (optionally token IDs) or an artist.
+        if (input.asset_type !== 'nft') throw new Error('Tezos has NFT rules only so far.');
+        if (solanaOnly.length) throw new Error(`${solanaOnly.join(', ')} ${solanaOnly.length === 1 ? 'is' : 'are'} for Solana NFTs.`);
+        const creator = interaction.options.getString('creator_address');
+        if (!input.contract_address && !creator) throw new Error('Tezos NFT rules need a contract_address (KT1…), a creator_address (tz…), or both.');
+        input.asset_type = 'tezos_nft';
+        input.tezos_criteria = { ...(input.contract_address ? { contract: input.contract_address } : {}), ...(creator ? { creator } : {}),
+          ...(input.token_ids ? { token_ids: input.token_ids } : {}) };
+        input.contract_address = undefined; input.token_ids = undefined; input.network = undefined;
       } else if (input.asset_type === 'nft') {
         if (solanaOnly.length) throw new Error(`${solanaOnly.join(', ')} ${solanaOnly.length === 1 ? 'is' : 'are'} for Solana NFTs; choose network: Solana.`);
+        if (interaction.options.getString('creator_address')) throw new Error('creator_address is for Tezos NFTs; choose network: Tezos.');
       }
       if (input.asset_type === 'counterparty') {
         const scopes = ['asset', 'assets', 'issuer', 'parent'].filter(name => interaction.options.getString(name) != null);
@@ -192,7 +205,7 @@ export class AddRuleHandler {
         input.solana_criteria = {kind:'token',mint};
       }
       const criteria = await prepareRuleCriteria(input, { data: this.dataSvc, nfts: this.nftSvc,
-        ordinals: this.ordinalsSvc, ethscriptions: this.ethscriptionsSvc, tokens: this.tokensSvc, solana: this.solanaSvc, stamps: this.stampsSvc, counterparty: this.counterpartySvc });
+        ordinals: this.ordinalsSvc, ethscriptions: this.ethscriptionsSvc, tokens: this.tokensSvc, solana: this.solanaSvc, stamps: this.stampsSvc, counterparty: this.counterpartySvc, tezos: this.tezosSvc });
       return { channel, roleName, ...criteria, slug: input.asset_type === 'nft' ? 'ALL' : criteria.slug, assetFields: input.asset_type === 'ethscription' && !criteria.assetFields.inscription_criteria ? undefined : criteria.assetFields };
     } catch (error) {
       await interaction.editReply({ content: AdminFeedback.simple(error.message || 'Could not validate this rule. Please try again.', true) });

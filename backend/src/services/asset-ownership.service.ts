@@ -6,6 +6,9 @@ import { CounterpartyOwnershipService } from './counterparty-ownership.service';
 import { isBitcoinAddress } from '@/utils/wallet-address.util';
 import { SolanaOwnershipService } from './solana-ownership.service';
 import { isSolanaRule } from '@/utils/solana-rule.util';
+import { isTezosRule } from '@/utils/tezos-rule.util';
+import { isTezosAddress } from '@/utils/tezos.util';
+import { TezosOwnershipService } from './tezos-ownership.service';
 import { IncompleteEthscriptionTraitsError } from '@/utils/ethscription-traits.util';
 import { Erc20OwnershipService } from './erc20-ownership.service';
 import { Injectable } from '@nestjs/common';
@@ -25,7 +28,8 @@ export class AssetOwnershipService {
     private readonly solanaSvc?: SolanaOwnershipService,
     private readonly stampsSvc?: StampsOwnershipService,
     private readonly walletChecks?: WalletCheckService,
-    private readonly counterpartySvc?: CounterpartyOwnershipService) {}
+    private readonly counterpartySvc?: CounterpartyOwnershipService,
+    private readonly tezosSvc?: TezosOwnershipService) {}
 
   checkDetails(rule: VerifierRole, addresses: string[], context: NftCheckContext) {
     if (rule.asset_type === 'ordinal') return this.ordinalsSvc?.checkDetails(rule, addresses.filter(address => address.length === 62 && /^bc1p/i.test(address)), context);
@@ -46,6 +50,10 @@ export class AssetOwnershipService {
     if (isSolanaRule(rule)) {
       if (!this.solanaSvc) throw new Error('Solana verification is not configured.');
       return this.solanaSvc.matchingAssets(rule, addresses.filter(address => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)), context);
+    }
+    if (isTezosRule(rule)) {
+      if (!this.tezosSvc) throw new Error('Tezos verification is not configured.');
+      return this.tezosSvc.matchingAssets(rule, addresses.filter(isTezosAddress), context);
     }
     if (rule.asset_type === 'ordinal') {
       if (!this.ordinalsSvc) throw new Error('Ordinals verification is not configured.');
@@ -88,6 +96,10 @@ export class AssetOwnershipService {
     if (isSolanaRule(rule)) {
       if (!this.solanaSvc) throw new Error('Solana verification is not configured.');
       return this.solanaSvc.count(rule, addresses.filter(address => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)), context);
+    }
+    if (isTezosRule(rule)) {
+      if (!this.tezosSvc) throw new Error('Tezos verification is not configured.');
+      return this.tezosSvc.count(rule, addresses.filter(isTezosAddress), context);
     }
     if (rule.asset_type === 'ordinal') {
       if (!this.ordinalsSvc) throw new Error('Ordinals verification is not configured.');
@@ -141,6 +153,8 @@ export class AssetOwnershipService {
 /** Assets from separate protocols/chains/contracts cannot overlap. */
 export function collectibleDomain(rule: VerifierRole): string {
   if (rule.asset_type === 'solana_nft') return 'solana:mainnet';
+  // Tezos holdings are keyed "contract:tokenId", so overlapping contract and artist rules count a token once.
+  if (rule.asset_type === 'tezos_nft') return 'tezos:mainnet';
   // Stamps are Counterparty assets; both key holdings by asset, so overlaps count once.
   if (rule.asset_type === 'stamp' || rule.asset_type === 'counterparty') return 'counterparty';
   if (rule.asset_type === 'nft') return `nft:${rule.chain_id}:${rule.contract_address?.toLowerCase()}`;

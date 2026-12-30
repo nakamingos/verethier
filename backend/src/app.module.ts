@@ -7,6 +7,7 @@ import { CounterpartyOwnershipService } from './services/counterparty-ownership.
 import { SolanaOwnershipService } from './services/solana-ownership.service';
 import { SolanaSignatureService } from './services/solana-signature.service';
 import { TezosSignatureService } from './services/tezos-signature.service';
+import { TezosOwnershipService } from './services/tezos-ownership.service';
 import { PrivacyService } from './portal/privacy.service';
 import { PrivacyController } from './portal/privacy.controller';
 import { WalletExportService } from './portal/wallet-export.service';
@@ -219,6 +220,7 @@ import { EnvironmentConfig } from '@/config/environment.config';
     SolanaOwnershipService,
     StampsOwnershipService,
     CounterpartyOwnershipService,
+    TezosOwnershipService,
     WalletCheckService,
     UserAddressService,         // Multi-wallet address management
 

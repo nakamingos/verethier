@@ -1,4 +1,6 @@
 import { counterpartyRuleLabel, isTokenAmountRule } from '@/utils/counterparty-rule.util';
+import { tezosRuleLabel } from '@/utils/tezos-rule.util';
+import { solanaRuleLabel } from '@/utils/solana-rule.util';
 import {singleTrait,ruleTraits,traitFilterLabel} from '@/utils/trait-filter.util';
 import { tokenAmount, tokenMinimum, tokenRuleCriteria } from '@/utils/erc20-rule.util';
 import { nftRuleCriteria } from '@/utils/nft-rule.util';
@@ -354,6 +356,8 @@ export class RestoreUndoInteractionHandler {
           : rule.asset_type === 'stamp' ? `${stampRuleLabel(rule)} | Min: ${minItems}`
           : rule.asset_type === 'counterparty' ? `${counterpartyRuleLabel(rule)} | Min: ${isTokenAmountRule(rule) ? tokenAmount(rule, tokenMinimum(rule)) : minItems}`
           : rule.asset_type === 'ordinal' ? `Collection: ${ordinalRuleCriteria(rule)}`
+          : rule.asset_type === 'solana_nft' ? `${solanaRuleLabel(rule)} | Min: ${minItems}`
+          : rule.asset_type === 'tezos_nft' ? `${tezosRuleLabel(rule)} | Min: ${minItems}`
           : rule.asset_type === 'nft' ? `Collection: ${nftRuleCriteria(rule)}` : `Slug: ${slug} | Attr: ${attribute} | Min: ${minItems}`;
         const ruleInfo = `ID: ${rule.id} | Channel: <#${rule.channel_id}> | Role: <@&${rule.role_id}> | ${criteria}`;
         description += ruleInfo + '\n\n';

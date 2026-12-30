@@ -156,7 +156,9 @@ describe('Selected-network bulk checks',()=>{
  });
  it('normalizes network order while preserving all-network legacy behavior',()=>{
   expect(bulkNetworks(undefined)).toBeUndefined();expect(bulkNetworks(['ordinals','ethereum','stamps'])).toEqual(['ethereum','stamps','ordinals']);
-  expect(bulkNetworks(['ordinals','ethereum','stamps','robinhood','base','solana','ethscriptions'])).toBeUndefined();
+  expect(bulkNetworks(['ordinals','ethereum','stamps','robinhood','base','solana','ethscriptions','tezos'])).toBeUndefined();
+  // The networks before Tezos are now a selection; the Control Room omits the list when everything is chosen.
+  expect(bulkNetworks(['ordinals','ethereum','stamps','robinhood','base','solana','ethscriptions'])).toEqual(['ethereum','robinhood','base','solana','ethscriptions','stamps','ordinals']);
  });
  it('binds the network scope to the worker rule-version guard',()=>{
   const f=fixture();expect(bulkJobRulesVersion([f.rule])).toBe(bulkRulesVersion([f.rule]));

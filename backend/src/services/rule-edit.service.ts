@@ -82,7 +82,7 @@ export class RuleEditService {
       if ((ruleTraits(before)?.conditions.length || 0) > 1) throw new Error('Edit multi-trait conditions in the Control Room; single fields cannot replace them.');
       if (before.trait_filter !== undefined) candidate.trait_filter = ruleTraits({ attribute_key: candidate.attribute_key, attribute_value: candidate.attribute_value });
     }
-    if (before.asset_type === 'solana_nft') return candidate;
+    if (before.asset_type === 'solana_nft' || before.asset_type === 'tezos_nft') return candidate;
     if (before.asset_type === 'nft') {
       const trait = nftTrait(candidate);
       const prepared = await this.nfts.prepareRule(before.contract_address!, inputs.token_ids?.trim() || null, before.collection_name, before.chain_id ?? undefined);

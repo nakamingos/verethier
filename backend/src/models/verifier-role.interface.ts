@@ -8,8 +8,9 @@ export interface NftRuleFields {
   stamp_criteria?: import('@/utils/stamp-rule.util').StampCriteria | null;
   counterparty_criteria?: import('@/utils/counterparty-rule.util').CounterpartyCriteria | null;
   solana_criteria?: import('@/utils/solana-rule.util').SolanaCriteria | null;
+  tezos_criteria?: import('@/utils/tezos-rule.util').TezosCriteria | null;
   trait_filter?: TraitFilter | null;
-  asset_type?: 'ethscription' | 'nft' | 'ordinal' | 'erc20' | 'solana_nft' | 'solana_token' | 'stamp' | 'counterparty';
+  asset_type?: 'ethscription' | 'nft' | 'ordinal' | 'erc20' | 'solana_nft' | 'solana_token' | 'stamp' | 'counterparty' | 'tezos_nft';
   min_balance?: string | null;
   token_decimals?: number | null;
   token_symbol?: string | null;

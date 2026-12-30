@@ -5,7 +5,7 @@ export class BulkRolePreviewDto {
   @IsOptional() @IsString() @Matches(/^\d{17,22}$/) source_role_id?: string;
   @IsOptional() @IsInt() @Min(1) rule_id?: number;
   @IsIn(['grant','reconcile']) mode: 'grant' | 'reconcile';
-  @IsOptional() @IsArray() @ArrayNotEmpty() @ArrayMaxSize(7) @ArrayUnique() @IsIn([...CHECK_PRIORITY], {each:true}) networks?: string[];
+  @IsOptional() @IsArray() @ArrayNotEmpty() @ArrayMaxSize(CHECK_PRIORITY.length) @ArrayUnique() @IsIn([...CHECK_PRIORITY], {each:true}) networks?: string[];
   @IsUUID() request_id: string;
 }
 export class BulkRoleActionDto {

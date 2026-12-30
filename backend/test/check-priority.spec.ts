@@ -1,7 +1,7 @@
 import { checkPriority, CHECK_PRIORITY } from '../src/utils/check-priority.util';
 import { VerificationEngine } from '../src/services/verification-engine.service';
 const rules:any[]=CHECK_PRIORITY.map((network,id)=>({id:id+1,server_id:'server',role_id:'role',channel_id:'verify',min_items:2,
- asset_type:network==='ordinals'?'ordinal':network==='stamps'?'stamp':network==='solana'?'solana_nft':network==='ethscriptions'?'ethscription':'nft',
+ asset_type:network==='ordinals'?'ordinal':network==='stamps'?'stamp':network==='solana'?'solana_nft':network==='tezos'?'tezos_nft':network==='ethscriptions'?'ethscription':'nft',
  chain_id:network==='robinhood'?4663:network==='base'?8453:1,slug:network}));
 function fixture() {
  const engine=new VerificationEngine({getRoleMappings:async()=>rules} as any,{} as any,{getUserAddresses:async()=>['wallet']} as any,{} as any);
@@ -10,7 +10,7 @@ function fixture() {
 }
 describe('Network qualification priority',()=>{
  it('uses the requested order for NFTs and tokens',()=>{
-  expect(rules.map(checkPriority)).toEqual([0,1,2,3,4,5,6]);
+  expect(rules.map(checkPriority)).toEqual([0,1,2,3,4,5,6,7]);
   expect(checkPriority({asset_type:'erc20',chain_id:4663})).toBe(1);
   expect(checkPriority({asset_type:'solana_token'})).toBe(3);
  });
@@ -28,6 +28,6 @@ describe('Network qualification priority',()=>{
   expect((await f.engine.evaluateRole('member','server','role',{checks:new Map(),bulkGrantOnly:true})).status).toBe('passed');expect(f.verify).toHaveBeenCalledTimes(7);
  });
  it('keeps complete evaluation for role reconciliation',async()=>{
-  const f=fixture();await f.engine.evaluateRole('member','server','role',{checks:new Map()});expect(f.verify).toHaveBeenCalledTimes(1);expect(f.verify.mock.calls[0][3]).toHaveLength(7);
+  const f=fixture();await f.engine.evaluateRole('member','server','role',{checks:new Map()});expect(f.verify).toHaveBeenCalledTimes(1);expect(f.verify.mock.calls[0][3]).toHaveLength(CHECK_PRIORITY.length);
  });
 });

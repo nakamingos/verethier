@@ -1,7 +1,8 @@
 import { VerifierRole } from '@/models/verifier-role.interface';
 
-export const CHECK_PRIORITY = ['ethereum','robinhood','base','solana','ethscriptions','stamps','ordinals'] as const;
+export const CHECK_PRIORITY = ['ethereum','robinhood','base','solana','ethscriptions','stamps','ordinals','tezos'] as const;
 export function checkPriority(rule: Partial<VerifierRole>): number {
+  if (rule.asset_type === 'tezos_nft') return 7;
   if (rule.asset_type === 'ordinal') return 6;
   // Counterparty shares the Stamps inventory read.
   if (rule.asset_type === 'stamp' || rule.asset_type === 'counterparty') return 5;
@@ -16,7 +17,6 @@ export function checkFamily(rule: Partial<VerifierRole>): string {
 
 /** Interactive tabs select a wallet family, not every saved wallet in the account. */
 export function interactiveWalletFamilies(walletType: 'evm' | 'bitcoin' | 'solana' | 'tezos'): ReadonlySet<string> {
-  // Tezos has no check family until Tezos rules ship, so a Tezos proof checks nothing else.
   return new Set(walletType === 'bitcoin' ? ['stamps','ordinals']
     : walletType === 'solana' ? ['solana'] : walletType === 'tezos' ? ['tezos'] : ['ethereum','robinhood','base','ethscriptions']);
 }
