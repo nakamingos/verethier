@@ -1,13 +1,14 @@
 # Plan: Tezos verification
 
-Status: draft, not started. Waiting on the decisions in section 0.
+Status: draft, not started. Scope decided December 30, 2026: NFTs first, tested with Temple and Kukai.
 
 Tezos would be a new wallet family, like Solana, so it needs more than a new option in the network menu. This plan builds on the existing assessment ([non-evm-network-assessment.md](non-evm-network-assessment.md)) and follows the order Solana was built in ([solana-verification-plan.md](solana-verification-plan.md)).
 
-## 0. Decide before building
-- **Collections:** which Tezos collections or communities need rules. On Tezos, one contract often holds many artists' work: objkt's shared contracts, and the old Hic et Nunc contract that Teia now uses. So "contract = collection" often isn't true, and the real collections decide how rules have to be defined.
-- **Rule types:** NFTs only, or also fungible tokens and a minimum tez balance.
-- **Test wallets:** one holder wallet and one empty wallet, in at least Temple and Kukai.
+## 0. Scope
+- **NFTs first.** The first release adds `tezos_nft` rules only. Tezos tokens (`tezos_token`) come later, if a community asks.
+- **No tez balance rule.** Bouncer doesn't check native coins on any chain yet, so Tezos won't be the exception. Native coin balance rules for every chain at once are in the [optional backlog](optional-features.md).
+- **Shared contracts.** On Tezos, one contract often holds many artists' work: objkt's shared contracts, and the old Hic et Nunc contract that Teia now uses. So "contract = collection" often isn't true. Rules support contract, token IDs, ID ranges and creator address from the start (section 4).
+- **Test wallets:** Temple and Kukai, one holder wallet and one empty wallet. Before release, test against a couple of real collections: one with its own contract and one in a shared contract.
 
 ## 1. Wallet connection (frontend)
 - **One Connect button**, using Beacon. Beacon is the standard Tezos connection kit. It shows its own list of wallets (Temple, Kukai, Umami, AirGap and others) and pairs phones with a QR code. That keeps one connect flow, with no buttons for specific wallets.
@@ -29,7 +30,7 @@ Tezos would be a new wallet family, like Solana, so it needs more than a new opt
 ## 4. Rules
 - **`tezos_nft`:** a contract, optionally narrowed by token IDs, ID ranges or creator address, plus a minimum. Editions need a decision: should 5 copies of one token count as 5 or as 1?
 - **Traits:** use the token's attributes with the existing AND/OR trait filter.
-- **`tezos_token` (optional):** a minimum balance of an FA1.2 or FA2 token (the Tezos fungible-token standards), with decimals handled correctly.
+- **`tezos_token` (later, not in the first release):** a minimum balance of an FA1.2 or FA2 token (the Tezos fungible-token standards), with decimals handled correctly.
 - **Everywhere else:** the Control Room editor, the `/setup` commands and list-rules, bulk checks and their network filter, background checks, member lookup with explorer links, and exports.
 
 ## 5. Release gate
@@ -45,6 +46,5 @@ Mocked tests alone aren't enough. Then write `docs/tezos-verification.md`.
 Similar to Solana's first release, without its compressed-NFT and printed-edition extras. Sections 1–2 and 3–4 can be built and merged separately.
 
 ## Open questions
-- Which Tezos collections need rules first?
-- Are fungible tokens and tez balances in scope?
-- Which wallets do the members use?
+- Editions: should 5 copies of one token count as 5 or as 1?
+- Which phone wallet to test alongside Temple and Kukai on desktop.

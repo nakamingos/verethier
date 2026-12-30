@@ -33,6 +33,7 @@ The [core plan's scope](halcyon-core-implementation-plan.md#scope) explicitly ex
 - [ ] **Marketing email collection.** Consider whether there is a product need for an optional email subscription flow.
 - [ ] **Rule descriptions.** Add explanatory text alongside rule requirements; keep descriptions distinct from existing selection labels.
 - [ ] **Maximum-balance requirements.** Consider upper bounds alongside the existing minimum-balance criteria.
+- [ ] **Native coin balance rules.** "Holds at least N" of a chain's own coin (ETH and other EVM gas coins, SOL, BTC, and tez if Tezos is added). Today Bouncer only checks tokens (ERC-20, SPL) and collectibles, never native coins. Add it for every supported chain at once rather than one chain at a time. Decide whether to count only the signed address, how to handle coins in a pending transaction, and how fresh balances must be.
 - [ ] **URL-hosted token/inscription ID lists.** Define list formats, validation, size limits and how remote changes affect saved rules.
 - [ ] **TON NFT token-ID filters.** Depends on the core TON integration.
 - [ ] **XRPL NFT taxon and trait filters.** Depends on the core XRPL integration.
