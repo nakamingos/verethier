@@ -189,15 +189,7 @@
               }
             }
             <div class="sub">
-              {{ state.bitcoinStamps ? 'Choose the Bitcoin mainnet address holding your Stamps or Ordinals.' : 'Use your Bitcoin mainnet Ordinals address (bc1p…).' }}
-              @if (state.bitcoinStamps && state.walletConnected && (bitcoinWalletSvc.addresses$ | async); as addresses) {
-                @if (addresses.length > 1) {
-                  <label>Bitcoin address:<app-pixel-select name="stampAddress" [ngModel]="state.connectedAddress" (ngModelChange)="bitcoinWalletSvc.selectAddress($event)" [options]="addresses" label="Bitcoin address" [disabled]="state.messageSigning || state.verificationSubmitting" /></label>
-                }
-              }
-              @if (state.bitcoinStamps && state.walletConnected && state.bitcoinProvider === 'xverse' && (bitcoinWalletSvc.oneAddressShared$ | async)) {
-                <p>Xverse shared only one address. If your Stamps are in your other address, remove this site in Xverse under Settings → Connected apps, then connect again.</p>
-              }
+              {{ state.bitcoinStamps ? 'Connect your Bitcoin mainnet wallet. If it has more than one address, you can choose which to check next.' : 'Use your Bitcoin mainnet Ordinals address (bc1p…).' }}
             </div>
           }
           @if (state.connectedAddress) {
@@ -298,6 +290,19 @@
               }}</span>
             }
           </div>
+          <!-- Step 1 is hidden once a wallet connects, so the Stamps address choice lives here. -->
+          @if (state.walletType === "bitcoin" && state.bitcoinStamps && state.walletConnected && !state.messageVerified) {
+            @if ((bitcoinWalletSvc.addresses$ | async); as addresses) {
+              @if (addresses.length > 1) {
+                <div class="sub">
+                  <label>Bitcoin address to check:<app-pixel-select name="stampAddress" [ngModel]="state.connectedAddress" (ngModelChange)="bitcoinWalletSvc.selectAddress($event)" [options]="addresses" label="Bitcoin address" [disabled]="state.messageSigning || state.verificationSubmitting" /></label>
+                </div>
+              }
+            }
+            @if (state.bitcoinProvider === 'xverse' && (bitcoinWalletSvc.oneAddressShared$ | async)) {
+              <p class="sub">Xverse shared only one address. If your Stamps are in your other address, remove this site in Xverse under Settings → Connected apps, then connect again.</p>
+            }
+          }
           @if (state.walletType === "bitcoin" && state.bitcoinProvider === "manual") {
             <app-manual-bitcoin-sign [bitcoin]="bitcoinWalletSvc" />
           }
