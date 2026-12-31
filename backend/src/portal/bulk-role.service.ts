@@ -70,6 +70,8 @@ export class BulkRoleService {
     private readonly privacy: PrivacyService,
   ) {}
   requireOperator(actor: string) { this.privacy.requireOperator(actor); }
+  /** Request-level check: also refused while an operator views the Control Room as an admin. */
+  requireOperatorSession(session: { user: { id: string }; adminView?: boolean }) { this.privacy.requireOperatorSession(session); }
   private async operatorJob(job: any) {
     if (!this.privacy.isOperator(job.started_by)) {
       await this.stop(job, 'failed', 'The execution account no longer has Bouncer Operator access. An authorized operator must resume this check.', job.started_by);

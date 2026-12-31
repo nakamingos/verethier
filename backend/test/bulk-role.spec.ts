@@ -76,7 +76,7 @@ describe('Bulk role eligibility and grants',()=>{
 });
 describe('Bulk role authorization',()=>{
  it('requires CSRF and normal administrator access for preview and execution',async()=>{
-  const auth:any={session:jest.fn().mockResolvedValue({user:{id:user}}),assertMutation:jest.fn(()=>{throw new Error('CSRF')})},portal:any={access:jest.fn()},checks:any={preview:jest.fn(),action:jest.fn(),requireOperator:jest.fn()};const c=new BulkRoleController(auth,portal,checks);
+  const auth:any={session:jest.fn().mockResolvedValue({user:{id:user}}),assertMutation:jest.fn(()=>{throw new Error('CSRF')})},portal:any={access:jest.fn()},checks:any={preview:jest.fn(),action:jest.fn(),requireOperatorSession:jest.fn()};const c=new BulkRoleController(auth,portal,checks);
   await expect(c.preview({} as any,server,{} as any)).rejects.toThrow('CSRF');await expect(c.action({} as any,server,job.id,{} as any)).rejects.toThrow('CSRF');expect(checks.action).not.toHaveBeenCalled();
   auth.assertMutation.mockImplementation(()=>{});portal.access.mockRejectedValue(new Error('Administrator required'));await expect(c.preview({} as any,server,{} as any)).rejects.toThrow('Administrator required');expect(checks.preview).not.toHaveBeenCalled();
  });
@@ -86,7 +86,7 @@ describe('Operator-only bulk access',()=>{
  it.each(['list','info','preview','action'])('rejects ordinary admins on the %s endpoint before accessing reports or audiences',async endpoint=>{
   const auth:any={session:async()=>({user:{id:user}}),assertMutation:jest.fn()};
   const portal:any={readAccess:jest.fn(),access:jest.fn()};
-  const checks:any={requireOperator:jest.fn(()=>{throw new Error('Bouncer Operator access is required.');}),list:jest.fn(),info:jest.fn(),preview:jest.fn(),action:jest.fn()};
+  const checks:any={requireOperatorSession:jest.fn(()=>{throw new Error('Bouncer Operator access is required.');}),list:jest.fn(),info:jest.fn(),preview:jest.fn(),action:jest.fn()};
   const c=new BulkRoleController(auth,portal,checks);
   const calls={list:()=>c.list({} as any,server),info:()=>c.info({} as any,server,job.id),preview:()=>c.preview({} as any,server,{} as any),action:()=>c.action({} as any,server,job.id,{} as any)};
   await expect(calls[endpoint]()).rejects.toThrow('Bouncer Operator');
@@ -94,9 +94,9 @@ describe('Operator-only bulk access',()=>{
   for(const method of ['list','info','preview','action'])expect(checks[method]).not.toHaveBeenCalled();
  });
  it('preserves audited server read access for operator reports',async()=>{
-  const auth:any={session:async()=>({user:{id:user}})},portal:any={readAccess:jest.fn()},checks:any={requireOperator:jest.fn(),list:jest.fn().mockResolvedValue([])};
+  const auth:any={session:async()=>({user:{id:user}})},portal:any={readAccess:jest.fn()},checks:any={requireOperatorSession:jest.fn(),list:jest.fn().mockResolvedValue([])};
   const c=new BulkRoleController(auth,portal,checks);expect(await c.list({} as any,server)).toEqual([]);
-  expect(checks.requireOperator).toHaveBeenCalledWith(user);expect(portal.readAccess).toHaveBeenCalledWith({user:{id:user}},server,'bulk_role_checks');
+  expect(checks.requireOperatorSession).toHaveBeenCalledWith({user:{id:user}});expect(portal.readAccess).toHaveBeenCalledWith({user:{id:user}},server,'bulk_role_checks');
  });
  it.each(['start','resume','retry','cancel','delete'])('protects the %s service action even when called outside the controller',async action=>{
   const f=fixture();f.privacy.requireOperator.mockImplementation(()=>{throw new Error('Operator required');});f.db.rpc=jest.fn();
@@ -359,7 +359,7 @@ describe('Deleting saved bulk-check reports',()=>{
  });
  it('requires CSRF and live administrator permission for deletion',async()=>{
   const auth:any={session:async()=>({user:{id:user}}),assertMutation:jest.fn(()=>{throw new Error('CSRF')})};
-  const portal:any={access:jest.fn().mockRejectedValue(new Error('Administrator required'))},checks:any={action:jest.fn(),requireOperator:jest.fn()};
+  const portal:any={access:jest.fn().mockRejectedValue(new Error('Administrator required'))},checks:any={action:jest.fn(),requireOperatorSession:jest.fn()};
   const c=new BulkRoleController(auth,portal,checks);
   await expect(c.action({} as any,server,job.id,{action:'delete',request_id:job.id})).rejects.toThrow('CSRF');
   auth.assertMutation.mockImplementation(()=>{});
@@ -439,5 +439,24 @@ describe('Bulk member read/write pipeline',()=>{
   const f=fixture();f.service.guard.mockResolvedValue([f.rule,{...f.rule,id:205,slug:null,inscription_criteria:{kind:'numbers',ranges:[[1,2]]}}]);
   await f.service.checkMember(job,{user_id:user,result:{}});
   expect(f.engine.verifyUser.mock.calls[0][3].ordinalNeedsNumbers).toBe(false);
+ });
+});
+
+describe('Operator viewing the Control Room as an admin',()=>{
+ const prior=process.env.BOUNCER_OPERATOR_DISCORD_IDS;
+ afterEach(()=>{if(prior===undefined)delete process.env.BOUNCER_OPERATOR_DISCORD_IDS;else process.env.BOUNCER_OPERATOR_DISCORD_IDS=prior;});
+ it.each(['list','info','preview','action'])('refuses the %s endpoint in admin view and allows it otherwise',async endpoint=>{
+  process.env.BOUNCER_OPERATOR_DISCORD_IDS=user;
+  const {PrivacyService}=require('../src/portal/privacy.service');
+  const checks:any=new BulkRoleService({} as any,{} as any,{} as any,{} as any,{} as any,{} as any,{} as any,new PrivacyService({} as any));
+  for(const method of ['list','info','preview','action'])jest.spyOn(checks,method).mockResolvedValue('ok');
+  const session:any={user:{id:user},adminView:true};
+  const auth:any={session:async()=>session,assertMutation:jest.fn()},portal:any={readAccess:jest.fn(),access:jest.fn().mockResolvedValue({})};
+  const c=new BulkRoleController(auth,portal,checks);
+  const calls={list:()=>c.list({} as any,server),info:()=>c.info({} as any,server,job.id),preview:()=>c.preview({} as any,server,{} as any),action:()=>c.action({} as any,server,job.id,{} as any)};
+  await expect(calls[endpoint]()).rejects.toThrow('Bouncer Operator');
+  expect(checks[endpoint]).not.toHaveBeenCalled();expect(portal.readAccess).not.toHaveBeenCalled();expect(portal.access).not.toHaveBeenCalled();
+  session.adminView=false;
+  await expect(calls[endpoint]()).resolves.toBe('ok');
  });
 });
