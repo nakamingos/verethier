@@ -61,5 +61,8 @@
     "ts-jest": "^29.4.0",
     "typescript": "^5.4.5"
   },
-  "packageManager": "yarn@1.22.22"
+  "packageManager": "yarn@1.22.22",
+  "resolutions": {
+    "ws": "^8.23.4"
+  }
 }
