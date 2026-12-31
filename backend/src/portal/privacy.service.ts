@@ -72,6 +72,14 @@ export class PrivacyService {
       ids.includes(id)
     );
   }
+  /** Operator access for this request: off while an operator views the Control Room as an admin. */
+  operator(session: { user: { id: string }; adminView?: boolean }): boolean {
+    return !session.adminView && this.isOperator(session.user.id);
+  }
+  requireOperatorSession(session: { user: { id: string }; adminView?: boolean }) {
+    if (!this.operator(session))
+      throw new ForbiddenException("Bouncer Operator access is required.");
+  }
   requireOperator(id: string) {
     if (!this.isOperator(id))
       throw new ForbiddenException("Bouncer Operator access is required.");

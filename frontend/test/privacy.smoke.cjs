@@ -58,6 +58,9 @@ const server = "111111111111111111",
         if (url.pathname.startsWith("/api/")) {
           const p = url.pathname.replace("/api/portal", ""),
             body = req.postDataJSON();
+          // Like the backend: the admin-view cookie only removes operator access.
+          const adminView = (req.headers().cookie || "").split(";").some((part) => part.trim() === "bouncer_admin_view=1");
+          const operating = operator && !adminView;
           let data = {},
             status = 200;
           if (req.method() === "POST" && url.pathname.startsWith('/api/portal/')) {
@@ -76,7 +79,8 @@ const server = "111111111111111111",
               user: { id: user, name: "Member" },
               csrf: "test-csrf",
               configured: true,
-              operator,
+              operator: operating,
+              operator_available: operator,
             };
           else if (p === "/servers")
             data = {
@@ -95,7 +99,7 @@ const server = "111111111111111111",
                 verification_channel_id: channel,
                 verification_message_id: null,
               },
-              capabilities: { multi_trait: true, operator },
+              capabilities: { multi_trait: true, operator: operating },
               privacy,
               diagnostics: [],
             };
@@ -372,6 +376,20 @@ const server = "111111111111111111",
         await page.getByLabel("Operator override: include wallets regardless of community sharing/export choices.").count(),
         0,
       );
+      // An operator can view the Control Room as an admin and switch back.
+      operator = true;
+      await page.goto(`https://bouncer.test/admin?server=${server}&tab=operator`);
+      // click, not check: the page reloads into the admin view right away.
+      await page.getByLabel("View the Control Room as an admin").click();
+      await page.getByText("You’re viewing the Control Room as an admin. Operator tools and access are off in this browser.", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "Rules", exact: true }).waitFor();
+      assert.equal(await page.getByRole("button", { name: "Operator", exact: true }).count(), 0);
+      assert.equal(await page.getByText("Bouncer Operator", { exact: true }).count(), 0);
+      await page.screenshot({ path: path.join(artifacts, `admin-view-${width}.png`), fullPage: true });
+      await page.getByRole("button", { name: "Back to operator view", exact: true }).click();
+      await page.getByRole("button", { name: "Operator", exact: true }).waitFor();
+      assert.equal(await page.getByLabel("View the Control Room as an admin").isChecked(), false);
+      assert.ok(!(await page.evaluate(() => document.cookie)).includes("bouncer_admin_view"));
       await page.goto("https://bouncer.test/privacy");
       await page
         .getByRole("heading", { name: "Bouncer privacy policy", exact: true })

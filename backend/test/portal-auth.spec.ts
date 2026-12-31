@@ -152,6 +152,14 @@ describe('Portal authentication', () => {
       await auth.session(request());
       expect(query.maybeSingle).toHaveBeenCalledTimes(2);
     });
+    it('marks the admin view only from its exact cookie', async () => {
+      query.maybeSingle.mockResolvedValue({ data: row, error: null });
+      expect((await auth.session(request())).adminView).toBe(false);
+      const viewing = { headers: { cookie: `__Host-bouncer_session=${'t'.repeat(43)}; bouncer_admin_view=1` } } as any;
+      expect((await auth.session(viewing)).adminView).toBe(true);
+      const other = { headers: { cookie: `__Host-bouncer_session=${'t'.repeat(43)}; bouncer_admin_view=0` } } as any;
+      expect((await auth.session(other)).adminView).toBe(false);
+    });
     it('reuses a missing session within a request: optional callers get null, required callers are refused', async () => {
       query.maybeSingle.mockResolvedValue({ data: null, error: null });
       const req = request();

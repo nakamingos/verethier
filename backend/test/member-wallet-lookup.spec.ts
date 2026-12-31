@@ -65,7 +65,7 @@ describe('Member lookup by proven wallet address', () => {
       {} as any,
       {} as any,
     );
-    (service as any).privacy = { isOperator: () => true };
+    (service as any).privacy = { isOperator: () => true, operator: () => true };
     const access = jest.spyOn(service, 'access').mockResolvedValue(guild);
     jest.spyOn(service, 'readAccess').mockResolvedValue(guild);
     return { service, db, currentQuery, historyQuery, guild, members, access };

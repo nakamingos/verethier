@@ -26,6 +26,8 @@ export interface PortalSession {
   guilds: PortalGuild[];
   csrf: string;
   hash: string;
+  /** An operator chose to see the Control Room as an ordinary admin. */
+  adminView?: boolean;
 }
 
 const hash = (value: string) =>
@@ -259,6 +261,8 @@ export class PortalAuthService {
       lookup.catch(() => this.sessionReads.delete(req));
     }
     const session = await lookup;
+    // The cookie can only remove operator access, so it needs no CSRF check.
+    if (session) session.adminView = (req.headers.cookie || '').split(';').some(part => part.trim() === 'bouncer_admin_view=1');
     if (!session && required)
       throw new UnauthorizedException(
         'Your sign-in expired. Please sign in again.',

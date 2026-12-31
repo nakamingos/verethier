@@ -95,7 +95,7 @@ function setup(filters: any = {}) {
           export_since: "2020-01-01",
         }),
       audit: jest.fn(),
-      requireOperator: jest.fn(),
+      requireOperator: jest.fn(), requireOperatorSession: jest.fn(),
     };
   const portal = {
     access: jest.fn().mockResolvedValue(guild),
@@ -341,7 +341,7 @@ describe("Fresh wallet exports", () => {
       "Security review",
       expect.objectContaining({ count: 2 }),
     );
-    t.privacy.requireOperator.mockImplementation(() => {
+    t.privacy.requireOperatorSession.mockImplementation(() => {
       throw new Error("Operator revoked");
     });
     await expect(t.service.download(session, server, t.job.id)).rejects.toThrow(
