@@ -109,6 +109,22 @@ describe('Community-scoped admin member lookup',()=>{
   expect(f.inAddresses).not.toHaveBeenCalled();
   expect(f.walletChecks.statuses).not.toHaveBeenCalled();
  });
+ it('explains hidden wallets verified here without disclosing other communities',async()=>{
+  const lookup=async(policy:any,rows:WalletCommunity[])=>{
+   const f=fixture();
+   jest.mocked(f.privacy.policy).mockResolvedValue(policy);
+   jest.mocked(f.privacy.walletCommunities).mockResolvedValue(rows);
+   return (await f.service.member({user:{id:'admin'}} as any,server,user,false)).wallet_privacy;
+  };
+  const here={...scope,address:'unrelated'};
+  expect(await lookup({sharing_enabled:true,has_current_choice:true,share_since:'2026-11-01T00:00:00Z'},[])).toBe('none');
+  expect(await lookup({sharing_enabled:true,has_current_choice:true,share_since:null},[{...here,removed_at:'2026-11-03T00:00:00Z'}])).toBe('none');
+  expect(await lookup({sharing_enabled:true,has_current_choice:false,share_since:null},[here])).toBe('unchosen');
+  expect(await lookup({sharing_enabled:true,has_current_choice:true,share_since:null},[here])).toBe('private');
+  expect(await lookup({sharing_enabled:true,has_current_choice:true,share_since:'2026-11-01T00:00:00Z'},[{...here,enabled:false}])).toBe('private');
+  expect(await lookup({sharing_enabled:false,has_current_choice:true,share_since:null},[here])).toBe('sharing_off');
+  expect(await lookup({sharing_enabled:true,has_current_choice:true,share_since:'2026-11-01T00:00:00Z'},[here])).toBeNull();
+ });
  it('preserves the operator override without depending on ordinary disclosure metadata',async()=>{
   const f=fixture(true);
   const result=await f.service.member({user:{id:'operator'}} as any,server,user,false);

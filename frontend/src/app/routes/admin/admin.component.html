@@ -1841,15 +1841,17 @@
                         }
                       } @empty {
                         <tr>
-                          <td colspan="3">{{ member.wallets_private ? "No wallets shared with this community." : "No wallets saved." }}</td>
+                          <td colspan="3">{{ !member.wallets_private ? "No wallets saved." : member.wallet_privacy === "none" ? "No wallets verified in this community." : "Wallets hidden by this member’s privacy settings." }}</td>
                         </tr>
                       }
                     </tbody>
                   </table>
-                  @if (member.wallets_private) {
-                    <p>
-                      Wallet visibility follows this member’s sharing choices for this community. Private role checks continue.
-                    </p>
+                  @if (member.wallet_privacy === "unchosen") {
+                    <p>This member has verified wallets but hasn’t chosen to share them with this community yet. Their roles are still checked with those wallets.</p>
+                  } @else if (member.wallet_privacy === "private") {
+                    <p>This member has verified wallets but keeps them private from this community. Their roles are still checked with those wallets.</p>
+                  } @else if (member.wallet_privacy === "sharing_off") {
+                    <p>Wallet sharing is turned off for this community, so members’ wallets are hidden. Their roles are still checked with those wallets.</p>
                   }
                   @if (member.removed_wallets?.length) {
                     <h3>Removed wallets:</h3>

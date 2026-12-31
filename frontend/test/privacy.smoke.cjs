@@ -27,6 +27,7 @@ const server = "111111111111111111",
       const page = await context.newPage(),
         errors = [],
         writes = [];
+      let lookupPrivacy = null;
       let operator = true,
         requests = [],
         failRequest = true,
@@ -100,6 +101,7 @@ const server = "111111111111111111",
             };
           else if (p === `/servers/${server}/members/${user}`) {
             data = { id:user,name:'Member',username:'member',wallets:[],removed_wallets:[],roles:[],
+              ...(lookupPrivacy ? {wallets_private:true,wallet_privacy:lookupPrivacy} : {}),
               ...(operator ? {blocked_attempts:{items:[{id:'attempt-test',address:'0x'+'a'.repeat(40),wallet_type:'evm',source:'discord',chain_id:1,outcome:'blocked',created_at:'2026-11-07T12:00:00Z'}],total:1}} : {}) };
           }
           else if (p === `/servers/${server}/privacy`) {
@@ -344,6 +346,21 @@ const server = "111111111111111111",
       await page.getByLabel('Member or wallet').press('Enter');
       await page.getByText('No wallets saved.',{exact:true}).waitFor();
       assert.equal(await page.getByRole('table',{name:'Blocked verification attempts',exact:true}).count(),0);
+      // Admins learn why wallets are hidden, without addresses.
+      for (const [state,row,note] of [
+        ['none','No wallets verified in this community.',null],
+        ['unchosen','Wallets hidden by this member’s privacy settings.','This member has verified wallets but hasn’t chosen to share them with this community yet. Their roles are still checked with those wallets.'],
+        ['private','Wallets hidden by this member’s privacy settings.','This member has verified wallets but keeps them private from this community. Their roles are still checked with those wallets.'],
+        ['sharing_off','Wallets hidden by this member’s privacy settings.','Wallet sharing is turned off for this community, so members’ wallets are hidden. Their roles are still checked with those wallets.'],
+      ]) {
+        lookupPrivacy = state;
+        await page.getByLabel('Member or wallet').press('Enter');
+        await page.getByText(row,{exact:true}).waitFor();
+        if (note) await page.getByText(note,{exact:true}).waitFor();
+        else assert.equal(await page.getByText('Their roles are still checked with those wallets.').count(),0);
+        if (state === 'unchosen') await page.screenshot({path:path.join(artifacts,`hidden-wallets-${width}.png`),fullPage:true});
+      }
+      lookupPrivacy = null;
       await page.getByRole("button", { name: "Exports", exact: true }).click();
       assert.equal(
         await page
