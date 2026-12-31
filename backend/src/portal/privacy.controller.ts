@@ -87,6 +87,7 @@ export class PrivacyController {
   }
   @Get("operator/deletion-requests") async allRequests(@Req() req: Request) {
     const s = await this.auth.session(req);
+    this.privacy.requireOperatorSession(s);
     await this.privacy.audit(s.user.id, null, "deletion_requests");
     return this.privacy.deletions();
   }
@@ -96,6 +97,7 @@ export class PrivacyController {
     @Body() body: PrivacyReviewDto,
   ) {
     const s = await this.mutation(req);
+    this.privacy.requireOperatorSession(s);
     return this.privacy.review(
       s.user.id,
       this.id(id),

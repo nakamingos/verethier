@@ -55,6 +55,25 @@ describe("Privacy authority and input boundaries", () => {
     expect(() => p.requireOperatorSession({ user: { id: operator }, adminView: true })).toThrow("Operator");
     expect(() => p.requireOperatorSession({ user: { id: operator } })).not.toThrow();
   });
+  it("refuses deletion-request review to an operator viewing the Control Room as an admin", async () => {
+    process.env.BOUNCER_OPERATOR_DISCORD_IDS = operator;
+    const p = new PrivacyService({} as any);
+    const audit = jest.spyOn(p, "audit").mockResolvedValue(undefined as any);
+    const deletions = jest.spyOn(p, "deletions").mockResolvedValue([] as any);
+    const review = jest.spyOn(p, "review").mockResolvedValue({} as any);
+    const session: any = { user: { id: operator }, adminView: true };
+    const auth = { session: jest.fn().mockResolvedValue(session), assertMutation: jest.fn() };
+    const c = new PrivacyController(auth as any, {} as any, {} as any, p, {} as any);
+    const id = "00000000-0000-4000-8000-000000000009";
+    await expect(c.allRequests({} as any)).rejects.toThrow("Operator");
+    await expect(c.review({} as any, id, { approve: false } as any)).rejects.toThrow("Operator");
+    expect(audit).not.toHaveBeenCalled();
+    expect(deletions).not.toHaveBeenCalled();
+    expect(review).not.toHaveBeenCalled();
+    session.adminView = false;
+    await expect(c.allRequests({} as any)).resolves.toEqual([]);
+    await expect(c.review({} as any, id, { approve: false } as any)).resolves.toEqual({});
+  });
   it("requires a successful access receipt before serving an operator read", async () => {
     process.env.BOUNCER_OPERATOR_DISCORD_IDS = operator;
     const insert = jest
