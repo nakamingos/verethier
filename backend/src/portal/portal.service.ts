@@ -1076,6 +1076,11 @@ export class PortalService {
       username: member.user.username,
       avatar: member.displayAvatarURL(),
       wallets_private: !operator && (!policy!.share_since || !wallets.length),
+      // Why an admin sees no wallets. Only wallets verified in this community count, so
+      // wallets saved through other communities stay undisclosed.
+      wallet_privacy: wallets.length ? null
+        : !(savedWallets || []).some(w => operator || (communityWallets.has(w.address) && !communityWallets.get(w.address)!.removed_at)) ? 'none'
+        : operator ? null : !policy!.sharing_enabled ? 'sharing_off' : !policy!.has_current_choice ? 'unchosen' : 'private',
       wallets: (wallets || []).map(wallet=>({...withRestriction(wallet),checking:checking.filter(state=>state.address===wallet.address)})),
       removed_wallets: removedWallets.map(withRestriction),
       ...(operator ? { blocked_attempts: await this.blockedAttempts(server, id) } : {}),

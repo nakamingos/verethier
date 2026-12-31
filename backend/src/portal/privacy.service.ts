@@ -133,6 +133,7 @@ export class PrivacyService {
       ...s,
       notice: PRIVACY_NOTICE,
       has_saved_choice: !!c,
+      has_current_choice: !!current,
       share_since: current && s.sharing_enabled ? current.share_since : null,
       export_since: current ? current.export_since : null,
     };
