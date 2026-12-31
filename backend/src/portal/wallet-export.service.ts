@@ -80,7 +80,7 @@ export class WalletExportService {
     reason?: string,
   ) {
     if (override) {
-      this.privacy.requireOperator(session.user.id);
+      this.privacy.requireOperatorSession(session);
       if (!reason?.trim())
         throw new BadRequestException(
           "Give a reason for the operator export override.",

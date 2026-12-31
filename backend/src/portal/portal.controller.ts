@@ -104,7 +104,8 @@ export class PortalController {
       user: session?.user || null,
       csrf: session?.csrf || null,
       configured: this.auth.configured,
-      operator: !!session && this.privacy.isOperator(session.user.id),
+      operator: !!session && this.privacy.operator(session),
+      operator_available: !!session && this.privacy.isOperator(session.user.id),
     };
   }
   @Get('auth/login') login(

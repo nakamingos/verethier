@@ -71,6 +71,15 @@ export class AdminComponent implements OnInit, OnDestroy {
   get isOperator() {
     return this.session.operator;
   }
+  get adminView() {
+    return this.session.operatorAvailable && !this.session.operator && this.session.adminView;
+  }
+  /** Reloads so every panel is read again with the new access. */
+  switchAdminView(on: boolean) {
+    this.session.setAdminView(on);
+    const params = new URLSearchParams({ ...(this.selected ? { server: this.selected } : {}), tab: on ? 'rules' : 'operator' });
+    location.assign('/admin?' + params);
+  }
   get bulkCheckAdvice() {
     return this.isOperator ? 'Run a bulk role check to recheck saved wallets.'
       : 'Contact a Bouncer Operator to request a bulk role check.';

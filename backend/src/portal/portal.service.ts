@@ -112,7 +112,7 @@ export class PortalService {
     return this.setup;
   }
   async readAccess(session: PortalSession, server: string, operation = 'admin_read'): Promise<Guild> {
-    if (!this.privacy?.isOperator(session.user.id)) return this.access(session,server);
+    if (!this.privacy?.operator(session)) return this.access(session,server);
     if (!snowflake(server)) throw new BadRequestException('Invalid server ID.');
     const guild=this.client().guilds.cache.get(server);
     if (!guild) throw new NotFoundException('Bouncer is not installed in this server.');
@@ -155,7 +155,7 @@ export class PortalService {
   }
   servers(session: PortalSession) {
     const client = this.client();
-    const operator = this.privacy?.isOperator(session.user.id) || false;
+    const operator = this.privacy?.operator(session) || false;
     const guilds = new Map(
       session.guilds
         .filter((g) => {
@@ -227,7 +227,7 @@ export class PortalService {
         primary_role_name: roles.get(rule.role_id)?.name || rule.role_name || rule.role_id,
         additional_roles: (rule.additional_roles || []).map(r => ({ ...r, name: roles.get(r.id)?.name || r.name })),
       })),
-      capabilities: { solana: EnvironmentConfig.SOLANA_ENABLED, solana_editions: EnvironmentConfig.SOLANA_ENABLED, tezos: EnvironmentConfig.TEZOS_ENABLED, multi_trait: true, operator: this.privacy?.isOperator(session.user.id) || false },
+      capabilities: { solana: EnvironmentConfig.SOLANA_ENABLED, solana_editions: EnvironmentConfig.SOLANA_ENABLED, tezos: EnvironmentConfig.TEZOS_ENABLED, multi_trait: true, operator: this.privacy?.operator(session) || false },
       privacy: this.privacy ? await this.privacy.server(server) : null,
       settings,
       role_actions: actions.data || [],
@@ -791,7 +791,7 @@ export class PortalService {
       }));
     }
     return {
-      items: kind === 'jobs' && !this.privacy?.isOperator(session.user.id) ? items.map(({ result, ...row }) => ({...row,result:null})) : items,
+      items: kind === 'jobs' && !this.privacy?.operator(session) ? items.map(({ result, ...row }) => ({...row,result:null})) : items,
       total: count || 0,
       page,
       pages: Math.max(1, Math.ceil((count || 0) / limit)),
@@ -838,7 +838,7 @@ export class PortalService {
     }
     let ids = new Map<string, 'current' | 'history'>();
     if (!this.privacy) throw new ServiceUnavailableException('Privacy controls are unavailable.');
-    if (!this.privacy.isOperator(session.user.id)) {
+    if (!this.privacy.operator(session)) {
       for (const row of await this.privacy.walletMatches(guild.id,address)) ids.set(row.user_id,row.wallet_match);
     } else {
     const current = await this.db
@@ -1003,7 +1003,7 @@ export class PortalService {
       serverId: server,
     });
     if (!this.privacy) throw new ServiceUnavailableException('Privacy controls are unavailable.');
-    const operator=this.privacy.isOperator(session.user.id);
+    const operator=this.privacy.operator(session);
     const policy=operator ? null : await this.privacy.policy(server,id);
     const { data: savedWallets, error } = await this.db
       .from('user_wallets')
@@ -1215,7 +1215,7 @@ export class PortalService {
     const members = listed.members;
     const { data, error } = await this.db.rpc('verifier_portal_wallet_audit', {
       p_server: server,
-      p_operator: this.privacy?.isOperator(session.user.id) || false,
+      p_operator: this.privacy?.operator(session) || false,
       p_users: [...members.keys()],
       p_member: dto.member_id || null,
       p_after: dto.after || null,

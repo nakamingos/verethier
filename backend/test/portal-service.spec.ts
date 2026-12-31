@@ -237,7 +237,7 @@ describe('Portal server boundaries', () => {
           : removedQuery,
     );
     rules.getEarnedRoleAssignments.mockResolvedValue([]);
-    (service as any).privacy = { isOperator: () => false, policy: async () => ({share_since:'2026-01-01T00:00:00Z'}), visible: (since,time) => !!time && Date.parse(time)>=Date.parse(since),
+    (service as any).privacy = { isOperator: () => false, operator: () => false, policy: async () => ({share_since:'2026-01-01T00:00:00Z'}), visible: (since,time) => !!time && Date.parse(time)>=Date.parse(since),
       walletCommunities: async()=>[current,...history].map(row=>({address:row.address,enabled:true,source:'legacy',shared_at:'last_verified_at' in row ? row.last_verified_at : row.created_at,removed_at:null})), communityAllows: row=>!!row?.enabled };
     const result = await service.member(session, server, target, false);
     expect(result.wallets).toEqual([
@@ -617,7 +617,7 @@ describe('Portal activity sort parameters', () => {
   const session = { user: { id: 'admin' } };
   const auth = { session: jest.fn().mockResolvedValue(session) };
   const portal = { activity: jest.fn().mockResolvedValue({ items: [] }) };
-  const controller = new PortalController(auth as any, portal as any, { isOperator: () => false } as any);
+  const controller = new PortalController(auth as any, portal as any, { isOperator: () => false, operator: () => false } as any);
   beforeEach(() => jest.clearAllMocks());
   it('preserves newest-first ordering when sort is omitted', async () => {
     await controller.activity({} as any, 'server');
@@ -671,7 +671,7 @@ describe('Portal wallet block mutations', () => {
         }),
       };
       const portal = { [method]: jest.fn() };
-      const controller = new PortalController(auth as any, portal as any, { isOperator: () => false } as any);
+      const controller = new PortalController(auth as any, portal as any, { isOperator: () => false, operator: () => false } as any);
       await expect(
         controller[method]({} as any, 'server', {} as any),
       ).rejects.toThrow('Unconfirmed');
@@ -687,7 +687,7 @@ describe('Portal wallet block mutations', () => {
       }),
     };
     const portal = { walletBlock: jest.fn() };
-    const controller = new PortalController(auth as any, portal as any, { isOperator: () => false } as any);
+    const controller = new PortalController(auth as any, portal as any, { isOperator: () => false, operator: () => false } as any);
     await expect(
       controller.walletBlock({} as any, 'server', 'member', {} as any),
     ).rejects.toThrow('Unconfirmed request');

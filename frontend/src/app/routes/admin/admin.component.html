@@ -28,6 +28,16 @@
       }
     </div>
   </div>
+  @if (adminView) {
+    <aside class="portal-feedback" aria-label="Admin view">
+      <div class="notice" role="status">
+        <p>You’re viewing the Control Room as an admin. Operator tools and access are off in this browser.</p>
+        <div class="actions">
+          <button type="button" (click)="switchAdminView(false)">Back to operator view</button>
+        </div>
+      </div>
+    </aside>
+  }
   @if (error || notice || (loadingServer && data)) {
     <aside class="portal-feedback" aria-label="Notifications">
       <div
@@ -1036,6 +1046,17 @@
               <app-wallet-exports [server]="selected" [data]="data" />
             }
             @if (tab === "operator" && isOperator) {
+              <section class="panel">
+                <h2>Admin view</h2>
+                <label class="checkbox-label"
+                  ><input type="checkbox" [checked]="false" (change)="switchAdminView(true)" />
+                  View the Control Room as an admin</label
+                >
+                <p>
+                  Turns off operator tools and access in this browser, so you see what other admins see: only servers you administer, and wallets members have shared.
+                  Switch back from the notice at the top of the Control Room.
+                </p>
+              </section>
               <app-deletion-requests [operator]="true" />
             }
             @if (tab === "settings") {

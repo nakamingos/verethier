@@ -1,6 +1,8 @@
 import { PortalDraftsService } from './portal-drafts.service';
 import { inject, Injectable } from '@angular/core';
 
+const ADMIN_VIEW_COOKIE = 'bouncer_admin_view';
+
 @Injectable({ providedIn: 'root' })
 export class PortalSessionService {
   private readonly drafts = inject(PortalDraftsService);
@@ -8,6 +10,8 @@ export class PortalSessionService {
   csrf = '';
   configured = false;
   operator = false;
+  /** Bouncer Operator, even while viewing the Control Room as an admin. */
+  operatorAvailable = false;
   ready = false;
   busy = false;
   error = '';
@@ -34,6 +38,7 @@ export class PortalSessionService {
       if (!response.ok) throw new Error('Could not load Discord sign-in.');
       this.user = session.user;
       this.operator = session.operator === true;
+      this.operatorAvailable = session.operator_available === true;
       this.csrf = session.csrf || '';
       this.configured = !!session.configured;
       this.ready = true;
@@ -48,8 +53,19 @@ export class PortalSessionService {
     this.drafts.clear();
     this.user = null;
     this.operator = false;
+    this.operatorAvailable = false;
     this.csrf = '';
     this.error = '';
+  }
+
+  /** An operator sees the Control Room as an ordinary admin in this browser. The cookie only removes access. */
+  get adminView() {
+    return document.cookie.split(';').some(part => part.trim() === ADMIN_VIEW_COOKIE + '=1');
+  }
+  setAdminView(on: boolean) {
+    const secure = location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = on ? `${ADMIN_VIEW_COOKIE}=1; Path=/; SameSite=Strict${secure}`
+      : `${ADMIN_VIEW_COOKIE}=; Path=/; Max-Age=0; SameSite=Strict${secure}`;
   }
 
   async logout() {

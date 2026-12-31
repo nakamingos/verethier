@@ -46,6 +46,15 @@ describe("Privacy authority and input boundaries", () => {
     process.env.BOUNCER_OPERATOR_DISCORD_IDS = other;
     expect(() => p.requireOperator(operator)).toThrow("Operator");
   });
+  it("drops operator access while an operator views the Control Room as an admin", () => {
+    const p = new PrivacyService({} as any);
+    process.env.BOUNCER_OPERATOR_DISCORD_IDS = operator;
+    expect(p.operator({ user: { id: operator } })).toBe(true);
+    expect(p.operator({ user: { id: operator }, adminView: true })).toBe(false);
+    expect(p.operator({ user: { id: other }, adminView: false })).toBe(false);
+    expect(() => p.requireOperatorSession({ user: { id: operator }, adminView: true })).toThrow("Operator");
+    expect(() => p.requireOperatorSession({ user: { id: operator } })).not.toThrow();
+  });
   it("requires a successful access receipt before serving an operator read", async () => {
     process.env.BOUNCER_OPERATOR_DISCORD_IDS = operator;
     const insert = jest
@@ -167,7 +176,7 @@ describe("Privacy authority and input boundaries", () => {
   it("returns only permission-filtered address matches and never queries raw history for an ordinary admin", async () => {
     const db = { from: jest.fn() },
       privacy = {
-        isOperator: () => false,
+        isOperator: () => false, operator: () => false,
         walletMatches: jest
           .fn()
           .mockResolvedValue([{ user_id: other, wallet_match: "current" }]),

@@ -80,7 +80,7 @@ describe('Portal server discovery', () => {
     const service = new PortalService(
       ...(args as [any, any, any, any, any, any, any, any, any, any, any, any]),
       undefined,
-      { isOperator: () => operator } as any,
+      { isOperator: () => operator, operator: () => operator } as any,
     );
     return { service, guild };
   }
