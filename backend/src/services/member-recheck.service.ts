@@ -122,12 +122,12 @@ export class MemberRecheckService {
         const rules = await this.verificationSvc.getRulesForChannel(interaction.guildId, interaction.channelId);
         const active = await this.activeWallets(interaction.user.id, interaction.guildId, rules);
         const menu = new StringSelectMenuBuilder().setCustomId(RECHECK_SELECT)
-          .setPlaceholder('Choose network to re-check').setMinValues(1).setMaxValues(1)
+          .setPlaceholder('Choose wallet type to re-check').setMinValues(1).setMaxValues(1)
           .addOptions([...active].map(([type, wallets]) => ({ label: LABELS[type], value: type,
             description: `${wallets.length} saved wallet${wallets.length === 1 ? '' : 's'}` })));
         await interaction.editReply({
           embeds: [new EmbedBuilder().setTitle('Re-check Saved Wallets').setColor('#5865F2')
-            .setDescription(active.size ? 'Choose which network to re-check your saved wallets on. You do not need to connect or sign again.'
+            .setDescription(active.size ? 'Choose which wallet type to re-check. You do not need to connect or sign again.'
               : 'No active saved wallets are available here. Request a new verification link in Discord to connect a wallet.')],
           components: active.size ? [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu)] : [],
         });
